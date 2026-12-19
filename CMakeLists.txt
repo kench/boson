@@ -23,6 +23,11 @@ get_target_property(BOSON_IXWEBSOCKET_DEFINITIONS ixwebsocket::ixwebsocket
 if(NOT BOSON_IXWEBSOCKET_DEFINITIONS MATCHES "IXWEBSOCKET_USE_TLS")
   message(FATAL_ERROR "IXWebSocket was built without TLS support.")
 endif()
+if(WIN32)
+  # vcpkg's static mbedTLS (IXWebSocket's TLS backend on Windows) calls
+  # BCryptGenRandom, but the package doesn't link bcrypt for its users.
+  target_link_libraries(ixwebsocket::ixwebsocket INTERFACE bcrypt)
+endif()
 find_package(SDL3 3.4.4 REQUIRED)
 find_package(OpenXR CONFIG REQUIRED)
 
