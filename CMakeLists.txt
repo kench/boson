@@ -5,7 +5,13 @@ if (APPLE)
   set(VCPKG_OSX_ARCHITECTURES "arm64")
 endif()
 
-project(Boson LANGUAGES CXX)
+project(Boson VERSION 0.0.1 LANGUAGES CXX)
+
+# Google C++ style targets C++20 (see CONTRIBUTING.md). Without this, MSVC
+# builds as C++14 while GCC and Clang default to C++17.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(nlohmann_json 3.11.3 REQUIRED)
 find_package(Threads REQUIRED)
