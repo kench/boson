@@ -178,8 +178,7 @@ jobs:
       - name: Execute vswhere
         run: vswhere
       - name: List installed MSVC versions
-        run: dir "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC"
-        shell: cmd
+        run: ls "$(cygpath "$(vswhere -latest -property installationPath)")/VC/Tools/MSVC"
       - name: List installed Windows SDK versions
         run: dir "C:\Program Files (x86)\Windows Kits\10\bin\"
         shell: cmd
@@ -190,7 +189,7 @@ jobs:
       - name: Update CMakeUserPresets.json
         run: sed -i "s|REPLACE_WITH_VCPKG_ROOT|$VCPKG_ROOT|g" CMakeUserPresets.json
       - name: Update CMakePresets.json
-        run: sed -i "s|Ninja|Visual Studio 17 2022|g" CMakePresets.json
+        run: sed -i "s|Ninja|Visual Studio 18 2026|g" CMakePresets.json
       - name: Configure CMake
         run: 'cmake --preset=github-windows -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake'
       - name: Configure
