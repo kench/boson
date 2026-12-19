@@ -4,6 +4,9 @@
     "nlohmann-json",
     "openxr-loader",
     "sdl3",
-    "spout2"
+    {
+      "name": "spout2",
+      "features": ["dx"]
+    }
   ]
 }
