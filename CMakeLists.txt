@@ -5,7 +5,13 @@ if (APPLE)
   set(VCPKG_OSX_ARCHITECTURES "arm64")
 endif()
 
-project(Boson LANGUAGES CXX)
+project(Boson VERSION 0.0.1 LANGUAGES CXX)
+
+# Google C++ style targets C++20 (see CONTRIBUTING.md). Without this, MSVC
+# builds as C++14 while GCC and Clang default to C++17.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(nlohmann_json 3.11.3 REQUIRED)
 find_package(Threads REQUIRED)
@@ -45,9 +51,9 @@ if (APPLE)
   )
   set(MACOSX_BUNDLE_BUNDLE_NAME "Boson")
   set(MACOSX_BUNDLE_GUI_IDENTIFIER "tv.kenley.boson.Boson")
-  set(MACOSX_BUNDLE_BUNDLE_VERSION "0.0.1")
-  set(MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0")
-  set(MACOSX_BUNDLE_LONG_VERSION_STRING "Boson 0.0.1")
+  set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+  set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+  set(MACOSX_BUNDLE_LONG_VERSION_STRING "Boson ${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_COPYRIGHT "Copyright © 2026 Kenley Cheung")
   set(MACOSX_BUNDLE_ICON_FILE "Boson.icns")
 
@@ -92,6 +98,9 @@ else()
   set(BOSON_APP_TARGET boson)
 endif()
 boson_enable_coverage(${BOSON_APP_TARGET})
+target_compile_definitions(${BOSON_APP_TARGET} PRIVATE
+  BOSON_VERSION="${PROJECT_VERSION}"
+)
 
 if(BUILD_TESTING)
   # The app runs until quit, so the test sets a frame limit to make it exit.
