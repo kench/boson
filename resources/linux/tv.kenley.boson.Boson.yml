@@ -23,10 +23,15 @@ modules:
     modules:
       - name: ixwebsocket
         buildsystem: cmake
+        # TLS is off by default; Twitch needs wss:// and https://. Keep the
+        # version in step with the ixwebsocket override in vcpkg.json.
+        config-opts:
+          - -DUSE_TLS=ON
+          - -DUSE_OPEN_SSL=ON
         sources:
           - type: archive
-            url: https://github.com/machinezone/IXWebSocket/archive/refs/tags/v12.0.0.tar.gz
-            sha256: f193bc24e10c18ab8d31d6f31370fde8b31d3eaf1de32e1d8ab14d666659b8ad
+            url: https://github.com/machinezone/IXWebSocket/archive/refs/tags/v13.0.0.tar.gz
+            sha256: 39620f5b7f85f806e8189cffde9c3ffbb37f8374fccf57d3e5aaced929690ea3
       - name: nlohmann-json
         buildsystem: cmake
         config-opts:
