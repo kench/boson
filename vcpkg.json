@@ -1,8 +1,20 @@
 {
+  "name": "boson",
+  "version-string": "0.0.1",
   "dependencies": [
     "ixwebsocket",
     "nlohmann-json",
     "openxr-loader",
-    "sdl3"
-  ]
+    {
+      "name": "spout2",
+      "features": ["dx"],
+      "platform": "windows"
+    }
+  ],
+  "features": {
+    "vcpkg-sdl3": {
+      "description": "Build SDL3 with vcpkg. Off for macOS (SDL3.framework) and Steam Runtime (the runtime's own SDL3).",
+      "dependencies": ["sdl3"]
+    }
+  }
 }

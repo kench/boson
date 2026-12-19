@@ -37,18 +37,22 @@ cd vendor/vcpkg && ./bootstrap-vcpkg.sh
 
 # Building
 
+Set `VCPKG_ROOT` in `CMakeUserPresets.json` (or add your own preset that inherits `vcpkg`), then:
+
 ```
 cmake --preset=default
-cmake -B build
 cmake --build build
 ```
+
+CI uses the `ci-linux`, `ci-steamrt`, `ci-macos` and `ci-windows` presets in `CMakePresets.json`. SDL3 comes from vcpkg only when the `vcpkg-sdl3` manifest feature is on (Linux and Windows); macOS uses `SDL3.framework` and the Steam Runtime uses its own SDL3.
 
 # Running tests
 
 ```
-cd build
-ctest -T Test -T Coverage
+ctest --test-dir build -C Release --output-on-failure
 ```
+
+The `boson` test runs the app with `BOSON_QUIT_AFTER_FRAMES=60` so it exits on its own. Configure with `-DBOSON_COVERAGE=ON` (GCC/Clang) for coverage data.
 
 # Executing
 

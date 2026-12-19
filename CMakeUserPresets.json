@@ -2,20 +2,6 @@
   "version": 2,
   "configurePresets": [
     {
-      "name": "github",
-      "inherits": "vcpkg",
-      "environment": {
-        "VCPKG_ROOT": "REPLACE_WITH_VCPKG_ROOT"
-      }
-    },
-    {
-      "name": "github-windows",
-      "inherits": "vcpkg",
-      "environment": {
-        "VCPKG_ROOT": "REPLACE_WITH_VCPKG_ROOT"
-      }
-    },
-    {
       "name": "default",
       "inherits": "vcpkg",
       "environment": {

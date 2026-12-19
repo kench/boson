@@ -1,7 +1,0 @@
-{
-  "dependencies": [
-    "ixwebsocket",
-    "nlohmann-json",
-    "openxr-loader"
-  ]
-}
