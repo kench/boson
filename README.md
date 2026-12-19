@@ -16,8 +16,8 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * ✅ Add Spout2 library (Windows; linked, not used yet)
     * Figure out HTTP requests ([WinINet](https://learn.microsoft.com/en-us/windows/win32/wininet/portal), [libcurl](https://curl.se/libcurl/))
 * Functionality
-    * Add URL handler for Windows, macOS, and Linux build targets.
-    * Implement Twitch API redirect flow.
+    * ✅ Twitch sign-in with the [device code flow](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow) (no redirect or URL handler needed).
+    * Add URL handler for Windows, macOS, and Linux build targets (not needed for sign-in; later, if ever).
     * Add Twitch EventSub integration
 * Milestone 1
     * Twitch authorization flow and WebSocket connection works
@@ -46,11 +46,19 @@ cmake --build build
 
 CI uses the `ci-linux`, `ci-steamrt`, `ci-macos` and `ci-windows` presets in `CMakePresets.json`. SDL3 comes from vcpkg only when the `vcpkg-sdl3` manifest feature is on (Linux and Windows); macOS uses `SDL3.framework` and the Steam Runtime uses its own SDL3.
 
+# Twitch sign-in
+
+Sign-in is off unless the build knows Boson's Twitch **Client ID** (`BOSON_TWITCH_CLIENT_ID`). The `default` preset in `CMakeUserPresets.json` sets Boson's own ID, which is public. The CI presets leave it empty so tests never start a sign-in. For another Twitch application, register it at https://dev.twitch.tv/console with **Client Type: Public** (no client secret is used) and pass `-DBOSON_TWITCH_CLIENT_ID=<client id>`.
+
+On start, Boson opens Twitch's activation page and logs a code to check; approve it there. Tokens are kept in `twitch-tokens.json` in SDL's per-user folder for the app (`SDL_GetPrefPath("tv.kenley", "Boson")`), readable only by your account on macOS and Linux. Delete that file to sign out. This file is temporary until tokens move to the system keychain.
+
 # Running tests
 
 ```
 ctest --test-dir build -C Release --output-on-failure
 ```
+
+`boson_https_smoke` needs the network (it makes one HTTPS request to Twitch); skip it with `ctest -LE network`.
 
 The `boson` test runs the app with `BOSON_QUIT_AFTER_FRAMES=60` so it exits on its own. Configure with `-DBOSON_COVERAGE=ON` (GCC/Clang) for coverage data.
 

@@ -6,6 +6,9 @@
       "inherits": "vcpkg",
       "environment": {
         "VCPKG_ROOT": "/Users/kenley/Documents/GitHub/vcpkg"
+      },
+      "cacheVariables": {
+        "BOSON_TWITCH_CLIENT_ID": "qr8nqqncm1tslw2zjab53wxva6fpvs"
       }
     }
   ]
