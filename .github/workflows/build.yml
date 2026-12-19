@@ -11,6 +11,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  format:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Install clang-format
+        # Keep in sync with CONTRIBUTING.md.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-format"
+          "$RUNNER_TEMP/clang-format/bin/pip" install clang-format==23.1.8
+          echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
+      - name: Check formatting
+        run: git ls-files '*.cc' '*.h' | xargs clang-format --dry-run -Werror
   build-linux:
     runs-on: ubuntu-26.04
     steps:
@@ -119,6 +132,8 @@ jobs:
         run: BOSON_QUIT_AFTER_FRAMES=300 gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
       - name: Run tests
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Show bundle version
+        run: plutil -p build/Release/Boson.app/Contents/Info.plist | grep -i version
       - name: Remove SDL3 framework from Release path
         run: rm -rf build/Release/SDL3.*
       - name: Upload macOS application bundle
