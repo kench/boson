@@ -5,7 +5,6 @@
 
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
 #if __has_include(<SDL3/SDL_openxr.h>)
@@ -22,11 +21,13 @@ constexpr bool kSdlHasOpenXrSupport = true;
 #else
 constexpr bool kSdlHasOpenXrSupport = false;
 #endif
-constexpr char kDummySdlVideoDriver[] = "dummy";
 
 // We will use this renderer to draw into this window every frame.
 SDL_Window* window = nullptr;
 SDL_Renderer* renderer = nullptr;
+// Created at startup and destroyed in SDL_AppQuit. May stay null if no GPU
+// device is available.
+SDL_GPUDevice* gpu_device = nullptr;
 // Quit after this many frames when non-zero (see kQuitAfterFramesEnv).
 std::uint64_t frame_limit = 0;
 std::uint64_t frame_count = 0;
@@ -48,24 +49,6 @@ SDL_PropertiesID GetGpuDeviceProperties() {
   return properties;
 }
 
-SDL_WindowFlags GetSdlWindowFlags() {
-  const char* env_sdl_video_driver = std::getenv("SDL_VIDEO_DRIVER");
-  if (env_sdl_video_driver == nullptr) {
-    return SDL_WINDOW_RESIZABLE;
-  } else if (std::strcmp(env_sdl_video_driver, kDummySdlVideoDriver)) {
-#if defined(__APPLE__)
-    return SDL_WINDOW_METAL;
-#elif defined(_WIN32)
-    return SDL_WINDOW_RESIZABLE;
-#else
-    return SDL_WINDOW_VULKAN;
-#endif
-  } else {
-    // Disable hardware acceleration when dummy video driver is used.
-    return SDL_WINDOW_RESIZABLE;
-  }
-}
-
 }  // namespace
 
 // SDL's main callbacks. SDL defines these names, so they don't follow the
@@ -73,7 +56,7 @@ SDL_WindowFlags GetSdlWindowFlags() {
 
 // Runs once at startup.
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
-  SDL_SetAppMetadata("Boson", "1.0", "tv.kenley.boson.Boson");
+  SDL_SetAppMetadata("Boson", BOSON_VERSION, "tv.kenley.boson.Boson");
 
   frame_limit = ParseFrameLimit(std::getenv(kQuitAfterFramesEnv));
   if (frame_limit != 0) {
@@ -87,9 +70,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
   }
 
   SDL_PropertiesID gpu_device_properties = GetGpuDeviceProperties();
-  SDL_GPUDevice* device =
-      SDL_CreateGPUDeviceWithProperties(gpu_device_properties);
-  if (device == nullptr) {
+  gpu_device = SDL_CreateGPUDeviceWithProperties(gpu_device_properties);
+  if (gpu_device == nullptr) {
     SDL_Log("Failed to create GPU device: %s", SDL_GetError());
   }
   SDL_DestroyProperties(gpu_device_properties);
@@ -102,7 +84,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     SDL_Log("XR instance initialized");
   }
 
-  if (!SDL_CreateWindowAndRenderer("Boson", 1280, 720, GetSdlWindowFlags(),
+  // The window is drawn with SDL's renderer, which picks its own backend, so
+  // it doesn't ask for SDL_WINDOW_METAL or SDL_WINDOW_VULKAN. Add those once
+  // the GPU device draws to the window.
+  if (!SDL_CreateWindowAndRenderer("Boson", 1280, 720, SDL_WINDOW_RESIZABLE,
                                    &window, &renderer)) {
     SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
     return SDL_APP_FAILURE;
@@ -150,6 +135,10 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
 // Runs once at shutdown.
 void SDL_AppQuit(void* appstate, SDL_AppResult result) {
+  if (gpu_device != nullptr) {
+    SDL_DestroyGPUDevice(gpu_device);
+    gpu_device = nullptr;
+  }
   // SDL cleans up the window and renderer.
 }
 

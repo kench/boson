@@ -5,6 +5,8 @@
 using json = nlohmann::json;
 
 int main() {
+  // Project code doesn't use exceptions (see CONTRIBUTING.md), so parse
+  // without them and check is_discarded() instead.
   json data = json::parse(R"(
   {
   "metadata": {
@@ -22,7 +24,9 @@ int main() {
     }
   }
 }
-)");
+)",
+                          /*cb=*/nullptr, /*allow_exceptions=*/false);
+  assert(!data.is_discarded());
   assert(data["metadata"]["message_type"] == "session_welcome");
   return 0;
 }
