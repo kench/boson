@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -24,8 +24,6 @@ jobs:
         run: echo "VCPKG_ROOT=$GITHUB_WORKSPACE/vendor/vcpkg" >> $GITHUB_ENV
       - name: Set SDL_VIDEO_DRIVER
         run: echo "SDL_VIDEO_DRIVER=dummy" >> $GITHUB_ENV
-      - name: Update CMakeUserPresets.json
-        run: sed -i "s|REPLACE_WITH_VCPKG_ROOT|$VCPKG_ROOT|g" CMakeUserPresets.json
       - name: Update PATH
         run: echo "PATH=$VCPKG_ROOT:$PATH" >> $GITHUB_ENV
       - name: Install dependencies
@@ -38,12 +36,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg*.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: vcpkg-${{ github.job }}-
-      - name: Configure CMake
-        run: 'cmake --preset=github -DCMAKE_BUILD_TYPE="Debug"'
       - name: Configure
-        run: 'cmake -B build'
+        run: cmake --preset=ci-linux
       - name: Build
         run: 'cmake --build build'
       - name: Execute
@@ -56,7 +52,7 @@ jobs:
       - name: Generate Cobertura report
         run: 'gcovr --cobertura build/coverage.xml --exclude build/vcpkg_installed'
       - name: Code coverage report
-        uses: irongut/CodeCoverageSummary@v1.3.0
+        uses: irongut/CodeCoverageSummary@51cc3a756ddcd398d447c044c02cb6aa83fdae95 # v1.3.0
         with:
           filename: build/coverage.xml
           badge: true
@@ -68,7 +64,7 @@ jobs:
           output: both
           thresholds: '60 80'
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -83,16 +79,10 @@ jobs:
           cp -R /Volumes/SDL3/share ~/Library/Frameworks
           hdiutil detach /Volumes/SDL3
           rm SDL3-3.4.8.dmg
-      - name: Move custom vcpkg - use official SDL3 release
-        run: 'mv vcpkg.no-sdl3.json vcpkg.json'
       - name: Bootstrap vcpkg
         run: 'cd vendor/vcpkg && ./bootstrap-vcpkg.sh'
       - name: Set VCPKG_ROOT
         run: echo "VCPKG_ROOT=$GITHUB_WORKSPACE/vendor/vcpkg" >> $GITHUB_ENV
-      - name: Update CMakeUserPresets.json
-        run: sed -i '' "s|REPLACE_WITH_VCPKG_ROOT|$VCPKG_ROOT|g" CMakeUserPresets.json
-      - name: Update CMakePresets.json
-        run: sed -i '' "s|Ninja|Xcode|g" CMakePresets.json
       - name: Update PATH
         run: echo "PATH=$VCPKG_ROOT:$PATH" >> $GITHUB_ENV
       - name: Install dependencies
@@ -119,16 +109,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg*.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: vcpkg-${{ github.job }}-
-      - name: Configure CMake
-        run: 'cmake --preset=github'
       - name: Configure
-        run: 'cmake -B build'
+        run: cmake --preset=ci-macos
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
         run: BOSON_QUIT_AFTER_FRAMES=300 gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
+      - name: Run tests
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Remove SDL3 framework from Release path
         run: rm -rf build/Release/SDL3.*
       - name: Upload macOS application bundle
@@ -137,7 +127,7 @@ jobs:
           name: Boson
           path: build/Release/
   build-steamrt4:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     container:
       image: registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk
     steps:
@@ -145,16 +135,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           submodules: 'true'
-      - name: Move custom vcpkg - use platform SDL3
-        run: 'mv vcpkg.no-sdl3.json vcpkg.json'
       - name: Bootstrap vcpkg
         run: 'cd vendor/vcpkg && ./bootstrap-vcpkg.sh'
       - name: Set SDL_VIDEO_DRIVER
         run: echo "SDL_VIDEO_DRIVER=dummy" >> $GITHUB_ENV
       - name: Set VCPKG_ROOT
         run: echo "VCPKG_ROOT=$GITHUB_WORKSPACE/vendor/vcpkg" >> $GITHUB_ENV
-      - name: Update CMakeUserPresets.json
-        run: sed -i "s|REPLACE_WITH_VCPKG_ROOT|$VCPKG_ROOT|g" CMakeUserPresets.json
       - name: Update PATH
         run: echo "PATH=$VCPKG_ROOT:$PATH" >> $GITHUB_ENV
       - name: Set up vcpkg binary cache
@@ -165,18 +151,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg*.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: vcpkg-${{ github.job }}-
-      - name: Configure CMake
-        run: 'cmake --preset=github -DCMAKE_BUILD_TYPE="MinSizeRel"'
       - name: Configure
-        run: 'cmake -B build'
+        run: cmake --preset=ci-steamrt
       - name: Build
         run: 'cmake --build build'
       - name: Execute
         run: BOSON_QUIT_AFTER_FRAMES=300 timeout 60s build/boson
   build-flatpak:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -191,7 +175,7 @@ jobs:
           cp resources/linux/boson.desktop build/files/share/applications/tv.kenley.boson.Boson.desktop
           flatpak-builder --force-clean --user --install-deps-from=flathub --repo=repo --install build resources/linux/tv.kenley.boson.Boson.yml --disable-rofiles-fuse
       - name: Execute
-        run: 'timeout 5s flatpak run --env=SDL_VIDEO_DRIVER=dummy tv.kenley.boson.Boson || [ $? -eq 124 ]'
+        run: 'timeout 60s flatpak run --env=SDL_VIDEO_DRIVER=dummy --env=BOSON_QUIT_AFTER_FRAMES=300 tv.kenley.boson.Boson'
       - name: Build single-file bundle
         run: 'flatpak build-bundle repo boson.flatpak tv.kenley.boson.Boson --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo'
       - name: Upload Flatpak
@@ -200,7 +184,7 @@ jobs:
           name: Flatpak
           path: boson.flatpak
   build-windows:
-    runs-on: windows-latest
+    runs-on: windows-2025-vs2026
     defaults:
       run:
         shell: bash
@@ -208,24 +192,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          submodules: 'false'
-      - name: Move custom vcpkg - include spout2 library
-        run: 'mv vcpkg.spout2.json vcpkg.json'
-      - name: Execute vswhere
-        run: vswhere
-      - name: List installed MSVC versions
-        run: ls "$(cygpath "$(vswhere -latest -property installationPath)")/VC/Tools/MSVC"
-      - name: List installed Windows SDK versions
-        run: dir "C:\Program Files (x86)\Windows Kits\10\bin\"
-        shell: cmd
+          submodules: 'true'
       - name: Bootstrap vcpkg
-        run: 'cd $VCPKG_INSTALLATION_ROOT && ./bootstrap-vcpkg.sh'
+        run: vendor\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+        shell: cmd
       - name: Set VCPKG_ROOT
-        run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> $GITHUB_ENV
-      - name: Update CMakeUserPresets.json
-        run: sed -i "s|REPLACE_WITH_VCPKG_ROOT|$VCPKG_ROOT|g" CMakeUserPresets.json
-      - name: Update CMakePresets.json
-        run: sed -i "s|Ninja|Visual Studio 18 2026|g" CMakePresets.json
+        run: echo "VCPKG_ROOT=$(cygpath -m "$GITHUB_WORKSPACE/vendor/vcpkg")" >> $GITHUB_ENV
       - name: Set up vcpkg binary cache
         run: |
           mkdir -p .vcpkg-cache
@@ -234,16 +206,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg*.json', 'vcpkg-configuration.json') }}
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
           restore-keys: vcpkg-${{ github.job }}-
-      - name: Configure CMake
-        run: 'cmake --preset=github-windows -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake'
       - name: Configure
-        run: 'cmake -B build'
+        run: cmake --preset=ci-windows
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
         run: 'BOSON_QUIT_AFTER_FRAMES=300 timeout 60s build/Release/boson'
+      - name: Run tests
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Upload build output
         uses: actions/upload-artifact@v7
         with:

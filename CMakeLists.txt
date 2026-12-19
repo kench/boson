@@ -19,6 +19,16 @@ endif()
 
 include(CTest)
 
+option(BOSON_COVERAGE "Instrument Boson and its tests for coverage (GCC/Clang)" OFF)
+
+# Adds coverage instrumentation to a target when BOSON_COVERAGE is on.
+function(boson_enable_coverage target)
+  if(BOSON_COVERAGE)
+    target_compile_options(${target} PRIVATE --coverage)
+    target_link_options(${target} PRIVATE --coverage)
+  endif()
+endfunction()
+
 set(BOSON_SOURCES src/main.cc src/main-sdl.cc src/options.cc)
 
 if (APPLE)
@@ -67,6 +77,7 @@ if (APPLE)
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "@executable_path/../Frameworks"
   )
+  set(BOSON_APP_TARGET Boson)
 else()
   add_executable(boson ${BOSON_SOURCES})
   target_link_libraries(boson PRIVATE nlohmann_json::nlohmann_json)
@@ -77,20 +88,14 @@ else()
   target_link_libraries(boson PRIVATE Spout2::SpoutDX)
   endif()
 
-  add_executable(boson_test ${BOSON_SOURCES})
+  install(TARGETS boson DESTINATION bin)
+  set(BOSON_APP_TARGET boson)
+endif()
+boson_enable_coverage(${BOSON_APP_TARGET})
 
-  target_link_libraries(boson_test PRIVATE nlohmann_json::nlohmann_json)
-  target_link_libraries(boson_test PRIVATE ixwebsocket::ixwebsocket)
-  target_link_libraries(boson_test PRIVATE SDL3::SDL3)
-  if(WIN32)
-  target_link_libraries(boson_test PRIVATE Spout2::Spout)
-  target_link_libraries(boson_test PRIVATE Spout2::SpoutDX)
-  endif()
-  target_compile_options(boson_test PRIVATE -coverage)
-  target_link_options(boson_test PRIVATE -coverage)
-
+if(BUILD_TESTING)
   # The app runs until quit, so the test sets a frame limit to make it exit.
-  add_test(NAME boson COMMAND boson_test)
+  add_test(NAME boson COMMAND ${BOSON_APP_TARGET})
   set_tests_properties(boson PROPERTIES
     ENVIRONMENT "BOSON_QUIT_AFTER_FRAMES=60"
     TIMEOUT 60
@@ -98,18 +103,11 @@ else()
 
   add_executable(boson_json_parse_test test/json-parse.cc)
   target_link_libraries(boson_json_parse_test PRIVATE nlohmann_json::nlohmann_json)
-  target_compile_options(boson_json_parse_test PRIVATE -coverage)
-  target_link_options(boson_json_parse_test PRIVATE -coverage)
-
+  boson_enable_coverage(boson_json_parse_test)
   add_test(NAME boson_json_parse COMMAND boson_json_parse_test)
 
   add_executable(boson_options_test test/options.cc src/options.cc)
   target_include_directories(boson_options_test PRIVATE src)
-  target_compile_options(boson_options_test PRIVATE -coverage)
-  target_link_options(boson_options_test PRIVATE -coverage)
-
+  boson_enable_coverage(boson_options_test)
   add_test(NAME boson_options COMMAND boson_options_test)
-
-  install(TARGETS boson DESTINATION bin)
 endif()
-

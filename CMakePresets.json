@@ -8,6 +8,39 @@
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
       }
+    },
+    {
+      "name": "ci-linux",
+      "description": "GitHub Actions Linux: Debug, coverage, SDL3 from vcpkg. Needs VCPKG_ROOT.",
+      "inherits": "vcpkg",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BOSON_COVERAGE": "ON",
+        "VCPKG_MANIFEST_FEATURES": "vcpkg-sdl3"
+      }
+    },
+    {
+      "name": "ci-steamrt",
+      "description": "Steam Runtime SDK container: MinSizeRel, the runtime's own SDL3. Needs VCPKG_ROOT.",
+      "inherits": "vcpkg",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel"
+      }
+    },
+    {
+      "name": "ci-macos",
+      "description": "GitHub Actions macOS: Xcode, SDL3.framework from ~/Library/Frameworks. Needs VCPKG_ROOT.",
+      "inherits": "vcpkg",
+      "generator": "Xcode"
+    },
+    {
+      "name": "ci-windows",
+      "description": "GitHub Actions Windows: Visual Studio 2026, SDL3 from vcpkg. Needs VCPKG_ROOT.",
+      "inherits": "vcpkg",
+      "generator": "Visual Studio 18 2026",
+      "cacheVariables": {
+        "VCPKG_MANIFEST_FEATURES": "vcpkg-sdl3"
+      }
     }
   ]
 }
