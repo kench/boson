@@ -11,7 +11,7 @@
     <key>CFBundleIconFile</key>
     <string>Boson</string>
     <key>CFBundleIdentifier</key>
-    <string>tv.kenley.boson.Boson</string>
+    <string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
     <key>CFBundleVersion</key>
     <string>${MACOSX_BUNDLE_BUNDLE_VERSION}</string>
     <key>CFBundleShortVersionString</key>
