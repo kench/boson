@@ -56,7 +56,7 @@ SDL_PropertiesID GetGpuDeviceProperties() {
 
 // Runs once at startup.
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
-  SDL_SetAppMetadata("Boson", BOSON_VERSION, "tv.kenley.boson.Boson");
+  SDL_SetAppMetadata("Boson", BOSON_VERSION, BOSON_APP_ID);
 
   frame_limit = ParseFrameLimit(std::getenv(kQuitAfterFramesEnv));
   if (frame_limit != 0) {

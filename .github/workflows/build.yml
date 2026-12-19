@@ -132,8 +132,8 @@ jobs:
         run: BOSON_QUIT_AFTER_FRAMES=300 gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
       - name: Run tests
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Show bundle version
-        run: plutil -p build/Release/Boson.app/Contents/Info.plist | grep -i version
+      - name: Show bundle identifier and version
+        run: plutil -p build/Release/Boson.app/Contents/Info.plist | grep -iE 'identifier|version'
       - name: Remove SDL3 framework from Release path
         run: rm -rf build/Release/SDL3.*
       - name: Upload macOS application bundle

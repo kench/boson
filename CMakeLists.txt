@@ -35,6 +35,10 @@ function(boson_enable_coverage target)
   endif()
 endfunction()
 
+# Reverse-DNS app ID: SDL app metadata and the macOS bundle identifier. The
+# Linux .desktop file and Flatpak manifest spell it out too.
+set(BOSON_APP_ID "tv.kenley.boson.Boson")
+
 set(BOSON_SOURCES src/main.cc src/main-sdl.cc src/options.cc)
 
 if (APPLE)
@@ -48,9 +52,11 @@ if (APPLE)
     MACOSX_BUNDLE_TRUE ON
     MACOSX_BUNDLE_INFO_PLIST "resources/macos/Info.plist"
     RESOURCE "${APP_RESOURCES}"
+    # Xcode checks that Info.plist's CFBundleIdentifier matches this.
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${BOSON_APP_ID}"
   )
   set(MACOSX_BUNDLE_BUNDLE_NAME "Boson")
-  set(MACOSX_BUNDLE_GUI_IDENTIFIER "tv.kenley.boson.Boson")
+  set(MACOSX_BUNDLE_GUI_IDENTIFIER "${BOSON_APP_ID}")
   set(MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
   set(MACOSX_BUNDLE_LONG_VERSION_STRING "Boson ${PROJECT_VERSION}")
@@ -100,6 +106,7 @@ endif()
 boson_enable_coverage(${BOSON_APP_TARGET})
 target_compile_definitions(${BOSON_APP_TARGET} PRIVATE
   BOSON_VERSION="${PROJECT_VERSION}"
+  BOSON_APP_ID="${BOSON_APP_ID}"
 )
 
 if(BUILD_TESTING)
