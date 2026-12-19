@@ -17,17 +17,23 @@ struct HttpResponse {
   std::string error;
 };
 
-// The few HTTP calls Twitch sign-in needs. Blocking. An interface so tests
+// The few HTTP calls the Twitch code needs. Blocking. An interface so tests
 // can script responses without the network.
 class HttpClient {
  public:
   virtual ~HttpClient() = default;
 
-  // POSTs `body` as application/x-www-form-urlencoded.
-  virtual HttpResponse PostForm(const std::string& url,
-                                const std::string& body) = 0;
+  // `headers` should include Content-Type.
+  virtual HttpResponse Post(const std::string& url, const std::string& body,
+                            const HttpHeaders& headers) = 0;
   virtual HttpResponse Get(const std::string& url,
                            const HttpHeaders& headers) = 0;
+
+  // POSTs `body` as application/x-www-form-urlencoded.
+  HttpResponse PostForm(const std::string& url, const std::string& body) {
+    return Post(url, body,
+                {{"Content-Type", "application/x-www-form-urlencoded"}});
+  }
 };
 
 }  // namespace boson::twitch

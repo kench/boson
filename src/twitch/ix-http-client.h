@@ -15,8 +15,8 @@ class IxHttpClient : public HttpClient {
  public:
   IxHttpClient();
 
-  HttpResponse PostForm(const std::string& url,
-                        const std::string& body) override;
+  HttpResponse Post(const std::string& url, const std::string& body,
+                    const HttpHeaders& headers) override;
   HttpResponse Get(const std::string& url, const HttpHeaders& headers) override;
 
  private:
