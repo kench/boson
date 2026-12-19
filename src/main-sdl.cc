@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <openxr/openxr.h>
@@ -8,6 +9,7 @@
 #include <SDL3/SDL_openxr.h>
 #endif
 #include <SDL3/SDL_main.h>
+#include "options.h"
 
 #if __has_include(<SDL3/SDL_openxr.h>)
 const bool kSDLHasOpenXRSupport = true;
@@ -19,6 +21,9 @@ const char* kDummySDLVideoDriver = "dummy";
 /* We will use this renderer to draw into this window every frame. */
 static SDL_Window *window = NULL;
 static SDL_Renderer *renderer = NULL;
+/* Quit after this many frames when non-zero (see kQuitAfterFramesEnv). */
+static std::uint64_t frame_limit = 0;
+static std::uint64_t frame_count = 0;
 /* These will be populated by SDL */
 XrInstance xr_instance = XR_NULL_HANDLE;
 XrSystemId xr_system_id = 0;
@@ -55,6 +60,11 @@ SDL_WindowFlags getSDLWindowFlags() {
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 {
     SDL_SetAppMetadata("Boson", "1.0", "tv.kenley.boson.Boson");
+
+    frame_limit = parseFrameLimit(std::getenv(kQuitAfterFramesEnv));
+    if (frame_limit != 0) {
+        SDL_Log("Quitting after %llu frames", static_cast<unsigned long long>(frame_limit));
+    }
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("Couldn't initialize SDL: %s", SDL_GetError());
@@ -113,6 +123,9 @@ SDL_AppResult SDL_AppIterate(void *appstate)
     /* put the newly-cleared rendering on the screen. */
     SDL_RenderPresent(renderer);
 
+    if (frame_limit != 0 && ++frame_count >= frame_limit) {
+        return SDL_APP_SUCCESS;
+    }
     return SDL_APP_CONTINUE;  /* carry on with the program! */
 }
 

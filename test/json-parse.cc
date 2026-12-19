@@ -1,5 +1,6 @@
+/* Keep assert() active in every build type. */
+#undef NDEBUG
 #include <cassert>
-#include <fstream>
 #include <nlohmann/json.hpp>
 using json = nlohmann::json;
 
