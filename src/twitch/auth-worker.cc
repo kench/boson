@@ -44,18 +44,25 @@ void AuthWorker::Run() {
       [this](const AuthEvent& event) { Push(event); });
 
   while (true) {
-    if (!authenticator.SignIn()) {
+    const bool signed_in = authenticator.SignIn();
+    SetCredentials(authenticator);
+    if (!signed_in) {
       if (!Wait(kRetrySignInSeconds)) {
         return;
       }
       continue;
     }
     // SignIn() just validated the token, so wait before the next check.
-    do {
+    while (true) {
       if (!Wait(kValidateEverySeconds)) {
         return;
       }
-    } while (authenticator.Validate());
+      const bool still_signed_in = authenticator.Validate();
+      SetCredentials(authenticator);  // The token may have been refreshed.
+      if (!still_signed_in) {
+        break;
+      }
+    }
   }
 }
 
@@ -64,6 +71,22 @@ bool AuthWorker::Wait(int seconds) {
   wake_.wait_for(lock, std::chrono::seconds(seconds),
                  [this] { return stopping_; });
   return !stopping_;
+}
+
+std::optional<Credentials> AuthWorker::credentials() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return credentials_;
+}
+
+void AuthWorker::SetCredentials(const Authenticator& authenticator) {
+  std::optional<Credentials> credentials;
+  if (authenticator.signed_in()) {
+    credentials = Credentials{authenticator.access_token(),
+                              authenticator.token_info()->user_id,
+                              authenticator.token_info()->login};
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  credentials_ = std::move(credentials);
 }
 
 void AuthWorker::Push(const AuthEvent& event) {

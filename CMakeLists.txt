@@ -61,6 +61,8 @@ add_library(boson_core STATIC
   src/twitch/auth.cc
   src/twitch/auth-worker.cc
   src/twitch/authenticator.cc
+  src/twitch/eventsub.cc
+  src/twitch/eventsub-worker.cc
   src/twitch/ix-http-client.cc
   src/twitch/token-store.cc
 )
@@ -163,6 +165,11 @@ if(BUILD_TESTING)
   target_link_libraries(boson_twitch_auth_test PRIVATE boson_core)
   boson_enable_coverage(boson_twitch_auth_test)
   add_test(NAME boson_twitch_auth COMMAND boson_twitch_auth_test)
+
+  add_executable(boson_twitch_eventsub_test test/twitch-eventsub.cc)
+  target_link_libraries(boson_twitch_eventsub_test PRIVATE boson_core)
+  boson_enable_coverage(boson_twitch_eventsub_test)
+  add_test(NAME boson_twitch_eventsub COMMAND boson_twitch_eventsub_test)
 
   # Makes a real HTTPS request to Twitch, so it needs the network. Skip with
   # `ctest -LE network`.

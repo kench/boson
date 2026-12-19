@@ -40,11 +40,9 @@ ix::HttpRequestArgsPtr IxHttpClient::NewRequest(const HttpHeaders& headers) {
   return args;
 }
 
-HttpResponse IxHttpClient::PostForm(const std::string& url,
-                                    const std::string& body) {
-  ix::HttpRequestArgsPtr args =
-      NewRequest({{"Content-Type", "application/x-www-form-urlencoded"}});
-  return Convert(client_.post(url, body, args));
+HttpResponse IxHttpClient::Post(const std::string& url, const std::string& body,
+                                const HttpHeaders& headers) {
+  return Convert(client_.post(url, body, NewRequest(headers)));
 }
 
 HttpResponse IxHttpClient::Get(const std::string& url,

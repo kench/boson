@@ -17,6 +17,7 @@
 
 #include "options.h"
 #include "twitch/auth-worker.h"
+#include "twitch/eventsub-worker.h"
 
 namespace {
 
@@ -51,6 +52,8 @@ struct AppState {
   std::uint64_t frame_count = 0;
   // Null when Twitch sign-in is off.
   std::unique_ptr<boson::twitch::AuthWorker> twitch_auth;
+  // Uses twitch_auth, so it is declared after it and destroyed first.
+  std::unique_ptr<boson::twitch::EventSubWorker> twitch_events;
 };
 
 SDL_PropertiesID GetGpuDeviceProperties(AppState& state) {
@@ -85,11 +88,19 @@ void StartTwitchSignIn(AppState& state) {
   state.twitch_auth = std::make_unique<boson::twitch::AuthWorker>(
       boson::twitch::Authenticator::Options{kTwitchClientId, kTwitchScopes},
       token_path);
+  // Connects once sign-in has credentials.
+  state.twitch_events = std::make_unique<boson::twitch::EventSubWorker>(
+      kTwitchClientId,
+      [auth = state.twitch_auth.get()] { return auth->credentials(); });
 }
 
 void HandleTwitchEvents(AppState& state) {
   if (state.twitch_auth == nullptr) {
     return;
+  }
+  for (const boson::twitch::EventSubEvent& event :
+       state.twitch_events->TakeEvents()) {
+    SDL_Log("Twitch EventSub: %s", event.text.c_str());
   }
   using Type = boson::twitch::AuthEvent::Type;
   for (const boson::twitch::AuthEvent& event :
@@ -210,7 +221,8 @@ void SDL_AppQuit(void* appstate, SDL_AppResult result) {
   if (state == nullptr) {
     return;
   }
-  // Stops the sign-in thread; may wait for one HTTP request to finish.
+  // Stops the Twitch threads; may wait for one HTTP request to finish.
+  state->twitch_events.reset();
   state->twitch_auth.reset();
   if (state->gpu_device != nullptr) {
     SDL_DestroyGPUDevice(state->gpu_device);

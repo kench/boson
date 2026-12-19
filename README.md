@@ -12,13 +12,13 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * ✅ Add Windows build target
     * ✅ Add dependency on SDL 3
     * ✅ Add [JSON parser](https://github.com/nlohmann/json)
-    * ✅ Add [WebSocket client](https://machinezone.github.io/IXWebSocket/) (linked, not used yet)
+    * ✅ Add [WebSocket client](https://machinezone.github.io/IXWebSocket/)
     * ✅ Add Spout2 library (Windows; linked, not used yet)
     * Figure out HTTP requests ([WinINet](https://learn.microsoft.com/en-us/windows/win32/wininet/portal), [libcurl](https://curl.se/libcurl/))
 * Functionality
     * ✅ Twitch sign-in with the [device code flow](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow) (no redirect or URL handler needed).
     * Add URL handler for Windows, macOS, and Linux build targets (not needed for sign-in; later, if ever).
-    * Add Twitch EventSub integration
+    * ✅ Add Twitch EventSub integration (`stream.online` and `channel.update` for your channel, logged)
 * Milestone 1
     * Twitch authorization flow and WebSocket connection works
 
@@ -51,6 +51,8 @@ CI uses the `ci-linux`, `ci-steamrt`, `ci-macos` and `ci-windows` presets in `CM
 Sign-in is off unless the build knows Boson's Twitch **Client ID** (`BOSON_TWITCH_CLIENT_ID`). The `default` preset in `CMakeUserPresets.json` sets Boson's own ID, which is public. The CI presets leave it empty so tests never start a sign-in. For another Twitch application, register it at https://dev.twitch.tv/console with **Client Type: Public** (no client secret is used) and pass `-DBOSON_TWITCH_CLIENT_ID=<client id>`.
 
 On start, Boson opens Twitch's activation page and logs a code to check; approve it there. Tokens are kept in `twitch-tokens.json` in SDL's per-user folder for the app (`SDL_GetPrefPath("tv.kenley", "Boson")`), readable only by your account on macOS and Linux. Delete that file to sign out. This file is temporary until tokens move to the system keychain.
+
+Once signed in, Boson connects to [EventSub](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) over a WebSocket and logs when your channel goes live (`stream.online`) or its title or category changes (`channel.update`).
 
 # Running tests
 

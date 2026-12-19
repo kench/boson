@@ -78,9 +78,9 @@ class FakeHttpClient : public boson::twitch::HttpClient {
     responses_.push_back({status, std::move(body), status == 0 ? "down" : ""});
   }
 
-  HttpResponse PostForm(const std::string& url,
-                        const std::string& body) override {
-    requests.push_back({"POST", url, body, {}});
+  HttpResponse Post(const std::string& url, const std::string& body,
+                    const HttpHeaders& headers) override {
+    requests.push_back({"POST", url, body, headers});
     return Next();
   }
   HttpResponse Get(const std::string& url,
