@@ -8,11 +8,18 @@ modules:
     buildsystem: cmake
     config-opts:
       - -DCMAKE_BUILD_TYPE="MinSizeRel"
+      - -DBUILD_TESTING=OFF
     sources:
-      - type: git
-        url: https://github.com/kench/boson.git
-        branch: main
-        disable-submodules: true
+      # Build the checkout this manifest is in (paths are relative to this file).
+      - type: dir
+        path: ../..
+        skip:
+          - .flatpak-builder
+          - .git
+          - .vcpkg-cache
+          - build
+          - repo
+          - vendor
     modules:
       - name: ixwebsocket
         buildsystem: cmake
