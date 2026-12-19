@@ -3,6 +3,13 @@ on:
   push:
     branches:
       - main
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build-linux:
     runs-on: ubuntu-latest
@@ -23,6 +30,16 @@ jobs:
         run: echo "PATH=$VCPKG_ROOT:$PATH" >> $GITHUB_ENV
       - name: Install dependencies
         run: 'sudo apt install -y gcovr nlohmann-json3-dev libopenxr-dev libx11-dev'
+      - name: Set up vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$GITHUB_WORKSPACE/.vcpkg-cache,readwrite" >> "$GITHUB_ENV"
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg*.json', 'vcpkg-configuration.json') }}
+          restore-keys: vcpkg-${{ github.job }}-
       - name: Configure CMake
         run: 'cmake --preset=github -DCMAKE_BUILD_TYPE="Debug"'
       - name: Configure
@@ -30,13 +47,12 @@ jobs:
       - name: Build
         run: 'cmake --build build'
       - name: Execute
-        run: timeout 5s build/boson || [ $? -eq 124 ]
+        run: BOSON_QUIT_AFTER_FRAMES=300 timeout 60s build/boson
       - name: Run tests
         run: |
           cp CTestCustom.cmake build
           cd build
-          (timeout 5s ctest -T Test -T Coverage) || [ $? -eq 124 ]
-          cd ../
+          ctest -T Test --output-on-failure
       - name: Generate Cobertura report
         run: 'gcovr --cobertura build/coverage.xml --exclude build/vcpkg_installed'
       - name: Code coverage report
@@ -95,6 +111,16 @@ jobs:
           cp resources/macos/Boson.iconset/icon_32x32.png resources/macos/Boson.iconset/icon_16x16@2x.png
           magick resources/macos/Boson.iconset/icon_512x512@2x.png -resize 16 resources/macos/Boson.iconset/icon_16x16.png
           iconutil -c icns resources/macos/Boson.iconset
+      - name: Set up vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$GITHUB_WORKSPACE/.vcpkg-cache,readwrite" >> "$GITHUB_ENV"
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg*.json', 'vcpkg-configuration.json') }}
+          restore-keys: vcpkg-${{ github.job }}-
       - name: Configure CMake
         run: 'cmake --preset=github'
       - name: Configure
@@ -102,7 +128,7 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: gtimeout 5s build/Release/Boson.app/Contents/MacOS/Boson || [ $? -eq 124 ]
+        run: BOSON_QUIT_AFTER_FRAMES=300 gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
       - name: Remove SDL3 framework from Release path
         run: rm -rf build/Release/SDL3.*
       - name: Upload macOS application bundle
@@ -131,6 +157,16 @@ jobs:
         run: sed -i "s|REPLACE_WITH_VCPKG_ROOT|$VCPKG_ROOT|g" CMakeUserPresets.json
       - name: Update PATH
         run: echo "PATH=$VCPKG_ROOT:$PATH" >> $GITHUB_ENV
+      - name: Set up vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$GITHUB_WORKSPACE/.vcpkg-cache,readwrite" >> "$GITHUB_ENV"
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg*.json', 'vcpkg-configuration.json') }}
+          restore-keys: vcpkg-${{ github.job }}-
       - name: Configure CMake
         run: 'cmake --preset=github -DCMAKE_BUILD_TYPE="MinSizeRel"'
       - name: Configure
@@ -138,7 +174,7 @@ jobs:
       - name: Build
         run: 'cmake --build build'
       - name: Execute
-        run: timeout 5s build/boson || [ $? -eq 124 ]
+        run: BOSON_QUIT_AFTER_FRAMES=300 timeout 60s build/boson
   build-flatpak:
     runs-on: ubuntu-latest
     steps:
@@ -190,6 +226,16 @@ jobs:
         run: sed -i "s|REPLACE_WITH_VCPKG_ROOT|$VCPKG_ROOT|g" CMakeUserPresets.json
       - name: Update CMakePresets.json
         run: sed -i "s|Ninja|Visual Studio 18 2026|g" CMakePresets.json
+      - name: Set up vcpkg binary cache
+        run: |
+          mkdir -p .vcpkg-cache
+          echo "VCPKG_BINARY_SOURCES=clear;files,$(cygpath -m "$GITHUB_WORKSPACE")/.vcpkg-cache,readwrite" >> "$GITHUB_ENV"
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg*.json', 'vcpkg-configuration.json') }}
+          restore-keys: vcpkg-${{ github.job }}-
       - name: Configure CMake
         run: 'cmake --preset=github-windows -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake'
       - name: Configure
@@ -197,7 +243,7 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: 'timeout 5s build/Release/boson || [ $? -eq 124 ]'
+        run: 'BOSON_QUIT_AFTER_FRAMES=300 timeout 60s build/Release/boson'
       - name: Upload build output
         uses: actions/upload-artifact@v7
         with:

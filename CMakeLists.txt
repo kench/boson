@@ -19,8 +19,10 @@ endif()
 
 include(CTest)
 
+set(BOSON_SOURCES src/main.cc src/main-sdl.cc src/options.cc)
+
 if (APPLE)
-  set(APP_SOURCES src/main.cc src/main-sdl.cc)
+  set(APP_SOURCES ${BOSON_SOURCES})
   set(APP_RESOURCES resources/macos/Boson.icns)
   add_executable(Boson MACOSX_BUNDLE
     ${APP_SOURCES}
@@ -66,7 +68,7 @@ if (APPLE)
     INSTALL_RPATH "@executable_path/../Frameworks"
   )
 else()
-  add_executable(boson src/main.cc src/main-sdl.cc)
+  add_executable(boson ${BOSON_SOURCES})
   target_link_libraries(boson PRIVATE nlohmann_json::nlohmann_json)
   target_link_libraries(boson PRIVATE ixwebsocket::ixwebsocket)
   target_link_libraries(boson PRIVATE SDL3::SDL3)
@@ -75,7 +77,7 @@ else()
   target_link_libraries(boson PRIVATE Spout2::SpoutDX)
   endif()
 
-  add_executable(boson_test src/main.cc src/main-sdl.cc)
+  add_executable(boson_test ${BOSON_SOURCES})
 
   target_link_libraries(boson_test PRIVATE nlohmann_json::nlohmann_json)
   target_link_libraries(boson_test PRIVATE ixwebsocket::ixwebsocket)
@@ -87,15 +89,26 @@ else()
   target_compile_options(boson_test PRIVATE -coverage)
   target_link_options(boson_test PRIVATE -coverage)
 
+  # The app runs until quit, so the test sets a frame limit to make it exit.
   add_test(NAME boson COMMAND boson_test)
+  set_tests_properties(boson PROPERTIES
+    ENVIRONMENT "BOSON_QUIT_AFTER_FRAMES=60"
+    TIMEOUT 60
+  )
 
   add_executable(boson_json_parse_test test/json-parse.cc)
   target_link_libraries(boson_json_parse_test PRIVATE nlohmann_json::nlohmann_json)
-  target_link_libraries(boson_json_parse_test PRIVATE ixwebsocket::ixwebsocket)
   target_compile_options(boson_json_parse_test PRIVATE -coverage)
   target_link_options(boson_json_parse_test PRIVATE -coverage)
 
   add_test(NAME boson_json_parse COMMAND boson_json_parse_test)
+
+  add_executable(boson_options_test test/options.cc src/options.cc)
+  target_include_directories(boson_options_test PRIVATE src)
+  target_compile_options(boson_options_test PRIVATE -coverage)
+  target_link_options(boson_options_test PRIVATE -coverage)
+
+  add_test(NAME boson_options COMMAND boson_options_test)
 
   install(TARGETS boson DESTINATION bin)
 endif()
