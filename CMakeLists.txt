@@ -51,7 +51,28 @@ endfunction()
 # Linux .desktop file and Flatpak manifest spell it out too.
 set(BOSON_APP_ID "tv.kenley.boson.Boson")
 
-set(BOSON_SOURCES src/main.cc src/main-sdl.cc src/options.cc)
+set(BOSON_TWITCH_CLIENT_ID "" CACHE STRING
+  "Client ID of Boson's Twitch application (a public client). Empty turns Twitch sign-in off.")
+
+# Code shared by the app and its tests. Keep SDL out of it so tests can link it
+# without a window.
+add_library(boson_core STATIC
+  src/options.cc
+  src/twitch/auth.cc
+  src/twitch/auth-worker.cc
+  src/twitch/authenticator.cc
+  src/twitch/ix-http-client.cc
+  src/twitch/token-store.cc
+)
+target_include_directories(boson_core PUBLIC src)
+target_link_libraries(boson_core PUBLIC
+  nlohmann_json::nlohmann_json
+  ixwebsocket::ixwebsocket
+  Threads::Threads
+)
+boson_enable_coverage(boson_core)
+
+set(BOSON_SOURCES src/main.cc src/main-sdl.cc)
 
 if (APPLE)
   set(APP_SOURCES ${BOSON_SOURCES})
@@ -75,8 +96,7 @@ if (APPLE)
   set(MACOSX_BUNDLE_COPYRIGHT "Copyright © 2026 Kenley Cheung")
   set(MACOSX_BUNDLE_ICON_FILE "Boson.icns")
 
-  target_link_libraries(Boson PRIVATE nlohmann_json::nlohmann_json)
-  target_link_libraries(Boson PRIVATE ixwebsocket::ixwebsocket)
+  target_link_libraries(Boson PRIVATE boson_core)
   target_link_libraries(Boson PRIVATE OpenXR::headers OpenXR::openxr_loader)
 
   find_library(SDL3_FRAMEWORK
@@ -104,8 +124,7 @@ if (APPLE)
   set(BOSON_APP_TARGET Boson)
 else()
   add_executable(boson ${BOSON_SOURCES})
-  target_link_libraries(boson PRIVATE nlohmann_json::nlohmann_json)
-  target_link_libraries(boson PRIVATE ixwebsocket::ixwebsocket)
+  target_link_libraries(boson PRIVATE boson_core)
   target_link_libraries(boson PRIVATE SDL3::SDL3)
   if(WIN32)
   target_link_libraries(boson PRIVATE Spout2::Spout)
@@ -119,6 +138,7 @@ boson_enable_coverage(${BOSON_APP_TARGET})
 target_compile_definitions(${BOSON_APP_TARGET} PRIVATE
   BOSON_VERSION="${PROJECT_VERSION}"
   BOSON_APP_ID="${BOSON_APP_ID}"
+  BOSON_TWITCH_CLIENT_ID="${BOSON_TWITCH_CLIENT_ID}"
 )
 
 if(BUILD_TESTING)
@@ -134,10 +154,15 @@ if(BUILD_TESTING)
   boson_enable_coverage(boson_json_parse_test)
   add_test(NAME boson_json_parse COMMAND boson_json_parse_test)
 
-  add_executable(boson_options_test test/options.cc src/options.cc)
-  target_include_directories(boson_options_test PRIVATE src)
+  add_executable(boson_options_test test/options.cc)
+  target_link_libraries(boson_options_test PRIVATE boson_core)
   boson_enable_coverage(boson_options_test)
   add_test(NAME boson_options COMMAND boson_options_test)
+
+  add_executable(boson_twitch_auth_test test/twitch-auth.cc)
+  target_link_libraries(boson_twitch_auth_test PRIVATE boson_core)
+  boson_enable_coverage(boson_twitch_auth_test)
+  add_test(NAME boson_twitch_auth COMMAND boson_twitch_auth_test)
 
   # Makes a real HTTPS request to Twitch, so it needs the network. Skip with
   # `ctest -LE network`.
