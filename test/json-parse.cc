@@ -5,7 +5,7 @@
 using json = nlohmann::json;
 
 int main() {
-    json data = json::parse(R"(
+  json data = json::parse(R"(
   {
   "metadata": {
     "message_id": "96a3f3b5-5dec-4eed-908e-e11ee657416c",
@@ -23,6 +23,6 @@ int main() {
   }
 }
 )");
-    assert(data["metadata"]["message_type"] == "session_welcome");
-    return 0;
+  assert(data["metadata"]["message_type"] == "session_welcome");
+  return 0;
 }
