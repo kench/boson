@@ -1,4 +1,4 @@
-/* Keep assert() active in every build type. */
+// Keep assert() active in every build type.
 #undef NDEBUG
 #include <cassert>
 #include <nlohmann/json.hpp>

@@ -10,5 +10,5 @@ using json = nlohmann::json;
 
 int main(int argc, char* argv[], char* envp[]) {
   SDL_Log("Hello, world!");
-  return SDL_RunApp(argc, argv, app_callback, NULL);
+  return SDL_RunApp(argc, argv, AppMain, NULL);
 }
