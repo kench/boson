@@ -7,14 +7,24 @@
     "openxr-loader",
     {
       "name": "spout2",
-      "features": ["dx"],
+      "features": [
+        "dx"
+      ],
       "platform": "windows"
     }
   ],
   "features": {
     "vcpkg-sdl3": {
       "description": "Build SDL3 with vcpkg. Off for macOS (SDL3.framework) and Steam Runtime (the runtime's own SDL3).",
-      "dependencies": ["sdl3"]
+      "dependencies": [
+        "sdl3"
+      ]
     }
-  }
+  },
+  "overrides": [
+    {
+      "name": "ixwebsocket",
+      "version": "13.0.0"
+    }
+  ]
 }

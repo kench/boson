@@ -16,6 +16,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(nlohmann_json 3.11.3 REQUIRED)
 find_package(Threads REQUIRED)
 find_package(ixwebsocket CONFIG REQUIRED)
+# Twitch needs wss:// and https://, and IXWebSocket builds without TLS unless
+# asked. Fail at configure time rather than at the first connection.
+get_target_property(BOSON_IXWEBSOCKET_DEFINITIONS ixwebsocket::ixwebsocket
+  INTERFACE_COMPILE_DEFINITIONS)
+if(NOT BOSON_IXWEBSOCKET_DEFINITIONS MATCHES "IXWEBSOCKET_USE_TLS")
+  message(FATAL_ERROR "IXWebSocket was built without TLS support.")
+endif()
 find_package(SDL3 3.4.4 REQUIRED)
 find_package(OpenXR CONFIG REQUIRED)
 
@@ -126,4 +133,13 @@ if(BUILD_TESTING)
   target_include_directories(boson_options_test PRIVATE src)
   boson_enable_coverage(boson_options_test)
   add_test(NAME boson_options COMMAND boson_options_test)
+
+  # Makes a real HTTPS request to Twitch, so it needs the network. Skip with
+  # `ctest -LE network`.
+  add_executable(boson_https_smoke_test test/https-smoke.cc)
+  target_link_libraries(boson_https_smoke_test PRIVATE
+    ixwebsocket::ixwebsocket nlohmann_json::nlohmann_json)
+  boson_enable_coverage(boson_https_smoke_test)
+  add_test(NAME boson_https_smoke COMMAND boson_https_smoke_test)
+  set_tests_properties(boson_https_smoke PROPERTIES LABELS network TIMEOUT 60)
 endif()
