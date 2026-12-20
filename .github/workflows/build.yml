@@ -23,7 +23,7 @@ jobs:
           "$RUNNER_TEMP/clang-format/bin/pip" install clang-format==23.1.8
           echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
       - name: Check formatting
-        run: git ls-files '*.cc' '*.h' | xargs clang-format --dry-run -Werror
+        run: git ls-files '*.cc' '*.h' '*.mm' | xargs clang-format --dry-run -Werror
       - name: Check header guards
         run: python3 tools/check-header-guards.py
   build-linux:
@@ -138,6 +138,23 @@ jobs:
           cp -R /Volumes/SDL3_ttf/share ~/Library/Frameworks
           hdiutil detach /Volumes/SDL3_ttf
           rm SDL3_ttf-3.2.2.dmg
+      - name: Build Syphon from source
+        # No binary release supports Apple silicon, so build the framework at
+        # a pinned commit and install it where CMakeLists.txt looks.
+        env:
+          SYPHON_COMMIT: f4761677a45b8034a3c2069ec0f3d2553da81fba
+        run: |
+          git init -q "$RUNNER_TEMP/syphon"
+          git -C "$RUNNER_TEMP/syphon" fetch -q --depth 1 https://github.com/Syphon/Syphon-Framework.git "$SYPHON_COMMIT"
+          git -C "$RUNNER_TEMP/syphon" checkout -q FETCH_HEAD
+          xcodebuild -quiet -project "$RUNNER_TEMP/syphon/Syphon.xcodeproj" \
+            -target Syphon -configuration Release \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            SYMROOT="$RUNNER_TEMP/syphon-build" build
+          cp -R "$RUNNER_TEMP/syphon-build/Release/Syphon.framework" ~/Library/Frameworks/
+          lipo -info ~/Library/Frameworks/Syphon.framework/Syphon
+          otool -D ~/Library/Frameworks/Syphon.framework/Syphon
       - name: Bootstrap vcpkg
         run: 'cd vendor/vcpkg && ./bootstrap-vcpkg.sh'
       - name: Set VCPKG_ROOT

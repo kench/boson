@@ -12,7 +12,7 @@ so use that one:
 
 ```
 pip install clang-format==23.1.8
-clang-format -i src/*.cc src/*.h test/*.cc
+clang-format -i src/*.cc src/*.h src/*.mm test/*.cc test/*.mm
 ```
 
 CI also checks:
@@ -38,7 +38,9 @@ CI also checks:
 ### Project rules on top of the guide
 
 - **File names** use dashes (`main-sdl.cc`), which the guide allows as a
-  project convention. Use `.cc` and `.h`.
+  project convention. Use `.cc` and `.h`, and `.mm` for the little
+  Objective-C++ that macOS APIs need (the Syphon sender and its test). Keep
+  Objective-C types out of headers, so the rest of the code stays C++.
 - **Header guards** are `#define` guards named after the path from the
   repository root: `src/options.h` uses `BOSON_SRC_OPTIONS_H_`.
 - **SDL callback names** (`SDL_AppInit`, `SDL_AppIterate`, `SDL_AppEvent`,
