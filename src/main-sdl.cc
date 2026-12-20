@@ -19,6 +19,7 @@
 #include "status-bar.h"
 #include "twitch/auth-worker.h"
 #include "twitch/eventsub-worker.h"
+#include "twitch/eventsub.h"
 #include "twitch/status.h"
 
 namespace {
@@ -31,8 +32,6 @@ constexpr bool kSdlHasOpenXrSupport = false;
 
 // Set with -DBOSON_TWITCH_CLIENT_ID=...; empty turns Twitch sign-in off.
 constexpr char kTwitchClientId[] = BOSON_TWITCH_CLIENT_ID;
-// OAuth scopes to request. stream.online and channel.update need none.
-constexpr char kTwitchScopes[] = "";
 // Where SDL_GetPrefPath() puts per-user files.
 constexpr char kPrefOrganization[] = "tv.kenley";
 constexpr char kPrefApplication[] = "Boson";
@@ -101,7 +100,8 @@ void StartTwitchSignIn(AppState& state) {
       std::filesystem::path(pref_path) / kTwitchTokenFile;
   SDL_free(pref_path);
   state.twitch_auth = std::make_unique<boson::twitch::AuthWorker>(
-      boson::twitch::Authenticator::Options{kTwitchClientId, kTwitchScopes},
+      boson::twitch::Authenticator::Options{kTwitchClientId,
+                                            boson::twitch::kChannelScopes},
       token_path);
   // Connects once sign-in has credentials.
   state.twitch_events = std::make_unique<boson::twitch::EventSubWorker>(

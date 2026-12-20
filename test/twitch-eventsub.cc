@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include <deque>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -212,43 +213,72 @@ void TestDuplicateMemoryIsBounded() {
 }
 
 void TestSubscriptionRequestBody() {
-  const std::string body = boson::twitch::SubscriptionRequestBody(
-      {"channel.update", "2"}, "70376773", "session-1");
-  assert(body ==
+  using boson::twitch::SubscriptionCondition;
+  using boson::twitch::SubscriptionRequestBody;
+  assert(SubscriptionRequestBody({"channel.update", "2"}, "70376773",
+                                 "session-1") ==
          R"({"condition":{"broadcaster_user_id":"70376773"},)"
          R"("transport":{"method":"websocket","session_id":"session-1"},)"
          R"("type":"channel.update","version":"2"})");
+  assert(
+      SubscriptionRequestBody({"channel.follow", "2",
+                               SubscriptionCondition::kBroadcasterAndModerator},
+                              "1", "s") ==
+      R"({"condition":{"broadcaster_user_id":"1","moderator_user_id":"1"},)"
+      R"("transport":{"method":"websocket","session_id":"s"},)"
+      R"("type":"channel.follow","version":"2"})");
+  assert(SubscriptionRequestBody(
+             {"channel.raid", "1", SubscriptionCondition::kToBroadcaster}, "1",
+             "s") == R"({"condition":{"to_broadcaster_user_id":"1"},)"
+                     R"("transport":{"method":"websocket","session_id":"s"},)"
+                     R"("type":"channel.raid","version":"1"})");
 }
 
 void TestSubscribeToChannel() {
+  constexpr std::size_t kCount =
+      std::size(boson::twitch::kChannelSubscriptions);
   FakeHttpClient http;
   http.Add(202, R"({"data": [{"id": "s1", "status": "enabled"}]})");
   http.Add(409, R"({"error": "Conflict", "status": 409,
                     "message": "subscription already exists"})");
+  for (std::size_t i = 2; i < kCount; ++i) {
+    http.Add(202, "{}");
+  }
   std::vector<std::string> problems = boson::twitch::SubscribeToChannel(
       http, "client", "token", "70376773", "session-1");
   assert(problems.empty());
-  assert(http.requests.size() == 2);
+  assert(http.requests.size() == kCount);
   assert(http.requests[0].url == boson::twitch::kEventSubSubscriptionsUrl);
-  assert(http.requests[0].body.find(R"("type":"stream.online")") !=
-         std::string::npos);
-  assert(http.requests[1].body.find(R"("type":"channel.update")") !=
-         std::string::npos);
+  for (std::size_t i = 0; i < kCount; ++i) {
+    const std::string type = std::string(R"("type":")") +
+                             boson::twitch::kChannelSubscriptions[i].type +
+                             "\"";
+    assert(http.requests[i].body.find(type) != std::string::npos);
+  }
   assert((http.requests[0].headers ==
           HttpHeaders{{"Authorization", "Bearer token"},
                       {"Client-Id", "client"},
                       {"Content-Type", "application/json"}}));
 
+  http.requests.clear();
   http.Add(401, R"({"error": "Unauthorized", "status": 401,
                     "message": "Invalid OAuth token"})");
   http.Add(0, "");
+  http.Add(403, R"({"error": "Forbidden", "status": 403,
+                    "message": "subscription missing proper authorization"})");
+  for (std::size_t i = 3; i < kCount; ++i) {
+    http.Add(202, "{}");
+  }
   problems = boson::twitch::SubscribeToChannel(http, "client", "token",
                                                "70376773", "session-1");
-  assert(problems.size() == 2);
+  assert(problems.size() == 3);
   assert(problems[0] ==
          "Couldn't subscribe to stream.online (HTTP 401: Invalid OAuth token)");
   assert(problems[1] ==
          "Couldn't subscribe to channel.update (network error: down)");
+  assert(problems[2] ==
+         "Couldn't subscribe to channel.follow (HTTP 403: subscription "
+         "missing proper authorization)");
 }
 
 void TestDescriptions() {
@@ -259,8 +289,59 @@ void TestDescriptions() {
   assert(DescribeNotification("stream.online",
                               R"({"broadcaster_user_login": "kenley"})") ==
          "kenley went live");
-  assert(DescribeNotification("channel.follow", R"({})") ==
-         "Your channel: channel.follow event");
+  assert(DescribeNotification("channel.ban", R"({})") ==
+         "Your channel: channel.ban event");
+  // Event examples from Twitch's EventSub reference.
+  assert(DescribeNotification("channel.follow",
+                              R"({"user_id": "1234", "user_login": "cool_user",
+                                  "user_name": "Cool_User"})") ==
+         "Cool_User followed");
+  assert(DescribeNotification("channel.follow", R"({"user_login": "x"})") ==
+         "x followed");
+  assert(DescribeNotification("channel.subscribe",
+                              R"({"user_name": "Cool_User", "tier": "1000",
+                                  "is_gift": false})") ==
+         "Cool_User subscribed at Tier 1");
+  assert(DescribeNotification("channel.subscribe",
+                              R"({"user_name": "Cool_User", "tier": "2000",
+                                  "is_gift": true})") ==
+         "Cool_User received a gifted Tier 2 sub");
+  assert(DescribeNotification("channel.subscription.gift",
+                              R"({"user_name": "Cool_User", "total": 2,
+                                  "tier": "1000", "is_anonymous": false})") ==
+         "Cool_User gifted 2 Tier 1 subs");
+  assert(DescribeNotification("channel.subscription.gift",
+                              R"({"user_name": null, "total": 1,
+                                  "tier": "3000", "is_anonymous": true})") ==
+         "Anonymous gifted 1 Tier 3 sub");
+  assert(DescribeNotification("channel.subscription.message",
+                              R"({"user_name": "Cool_User", "tier": "1000",
+                 "message": {"text": "Love the stream! FevziGG",
+                             "emotes": [{"begin": 23, "end": 30,
+                                         "id": "302976485"}]},
+                 "cumulative_months": 15, "streak_months": 1,
+                 "duration_months": 6})") ==
+         "Cool_User resubscribed at Tier 1 for 15 months: Love the stream! "
+         "FevziGG");
+  assert(DescribeNotification("channel.subscription.message",
+                              R"({"user_name": "A", "tier": "1000",
+                                  "message": {"text": ""},
+                                  "cumulative_months": 1})") ==
+         "A resubscribed at Tier 1 for 1 month");
+  assert(DescribeNotification("channel.cheer",
+                              R"({"is_anonymous": false,
+                                  "user_name": "Cool_User",
+                                  "message": "pogchamp", "bits": 1000})") ==
+         "Cool_User cheered 1000 bits: pogchamp");
+  assert(DescribeNotification("channel.cheer",
+                              R"({"is_anonymous": true, "user_name": null,
+                                  "message": "", "bits": 1})") ==
+         "Anonymous cheered 1 bit");
+  assert(DescribeNotification("channel.raid",
+                              R"({"from_broadcaster_user_name": "TestRaider",
+                                  "to_broadcaster_user_name": "Kenley",
+                                  "viewers": 9001})") ==
+         "TestRaider raided with 9001 viewers");
   assert(DescribeNotification("stream.online", "not json") ==
          "Your channel went live");
 }

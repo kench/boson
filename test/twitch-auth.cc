@@ -129,9 +129,9 @@ class TempTokenStore {
 struct Harness {
   explicit Harness(const char* name) : tokens(name) {}
 
-  Authenticator Make() {
+  Authenticator Make(std::string scopes = "") {
     return Authenticator(
-        {kClientId, ""}, http, tokens.store(),
+        {kClientId, std::move(scopes)}, http, tokens.store(),
         [this](int seconds) {
           waits.push_back(seconds);
           return true;
@@ -374,6 +374,37 @@ void TestValidateRejectsOtherClientId() {
   assert(!auth.signed_in());
 }
 
+void TestMissingScopes() {
+  using boson::twitch::MissingScopes;
+  assert(MissingScopes("", {}).empty());
+  assert(MissingScopes("a b", {"b", "a", "c"}).empty());
+  assert(
+      (MissingScopes("a  b c", {"b"}) == std::vector<std::string>{"a", "c"}));
+}
+
+void TestStoredTokenMissingScopesAsksAgain() {
+  Harness h("scopes");
+  assert(h.tokens.store().Save({"a", "refresh-1"}));
+  h.http.Add(200, kTokenBody);     // Refresh works...
+  h.http.Add(200, kValidateBody);  // ...but only has channel:read:subs.
+  h.http.Add(200, kDeviceCodeBody);
+  h.http.Add(200, kRefreshedBody);
+  h.http.Add(200, kValidateBody);
+  Authenticator auth = h.Make("bits:read channel:read:subscriptions");
+
+  assert(auth.SignIn());
+  assert(h.http.done());
+  assert(h.http.requests[2].url == boson::twitch::kDeviceCodeUrl);
+  assert(h.http.requests[2].body.find("scopes=bits%3Aread%20channel") !=
+         std::string::npos);
+  assert(h.events[0].type == AuthEvent::Type::kFailed);
+  assert(h.events[0].message ==
+         "Boson needs more Twitch permissions; sign in again");
+  assert(h.events[1].type == AuthEvent::Type::kSignInRequired);
+  assert(h.events.back().type == AuthEvent::Type::kSignedIn);
+  assert(h.tokens.store().Load()->refresh_token == "refresh-2");
+}
+
 void TestStatusText() {
   using boson::twitch::DescribeAuthEvent;
   using boson::twitch::ShortUrl;
@@ -413,6 +444,8 @@ int main() {
   TestValidateSignsOutWhenRefreshRejected();
   TestValidateRejectsOtherClientId();
   TestStatusText();
+  TestMissingScopes();
+  TestStoredTokenMissingScopesAsksAgain();
   std::puts("twitch-auth: all tests passed");
   return 0;
 }

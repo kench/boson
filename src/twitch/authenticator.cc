@@ -37,10 +37,15 @@ bool Authenticator::SignIn() {
     tokens_ = *std::move(stored);
     switch (Refresh()) {
       case RefreshResult::kRefreshed:
-        if (ValidateOnce() == ValidateResult::kValid) {
+        if (ValidateOnce() != ValidateResult::kValid) {
+          break;
+        }
+        if (MissingScopes(options_.scopes, token_info_->scopes).empty()) {
           Report(AuthEvent::Type::kSignedIn);
           return true;
         }
+        // Signed in before Boson needed these permissions; ask again.
+        SignOut("Boson needs more Twitch permissions; sign in again");
         break;
       case RefreshResult::kRejected:
         // Expired (30 days for public clients), revoked or already used.

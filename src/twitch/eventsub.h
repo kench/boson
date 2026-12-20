@@ -20,16 +20,35 @@ inline constexpr char kEventSubUrl[] =
 inline constexpr char kEventSubSubscriptionsUrl[] =
     "https://api.twitch.tv/helix/eventsub/subscriptions";
 
+// Which condition fields a subscription takes; all are the user's own ID.
+enum class SubscriptionCondition {
+  kBroadcaster,              // broadcaster_user_id
+  kBroadcasterAndModerator,  // broadcaster_user_id and moderator_user_id
+  kToBroadcaster,            // to_broadcaster_user_id (raids into the channel)
+};
+
 // A subscription the app makes for the signed-in user's own channel.
 struct SubscriptionType {
   const char* type;
   const char* version;
+  SubscriptionCondition condition = SubscriptionCondition::kBroadcaster;
 };
-// Neither needs an OAuth scope.
 inline constexpr SubscriptionType kChannelSubscriptions[] = {
     {"stream.online", "1"},
     {"channel.update", "2"},
+    // moderator:read:followers
+    {"channel.follow", "2", SubscriptionCondition::kBroadcasterAndModerator},
+    // channel:read:subscriptions
+    {"channel.subscribe", "1"},
+    {"channel.subscription.gift", "1"},
+    {"channel.subscription.message", "1"},
+    // bits:read
+    {"channel.cheer", "1"},
+    {"channel.raid", "1", SubscriptionCondition::kToBroadcaster},
 };
+// The OAuth scopes kChannelSubscriptions need, for sign-in to ask for.
+inline constexpr char kChannelScopes[] =
+    "bits:read channel:read:subscriptions moderator:read:followers";
 
 // JSON body for POST kEventSubSubscriptionsUrl, delivering `type` for
 // `broadcaster_user_id` to WebSocket session `session_id`.

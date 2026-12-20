@@ -71,6 +71,10 @@ struct TokenInfo {
 };
 std::optional<TokenInfo> ParseValidateResponse(std::string_view body);
 
+// The scopes in space-separated `required` that `granted` lacks.
+std::vector<std::string> MissingScopes(std::string_view required,
+                                       const std::vector<std::string>& granted);
+
 }  // namespace boson::twitch
 
 #endif  // BOSON_SRC_TWITCH_AUTH_H_

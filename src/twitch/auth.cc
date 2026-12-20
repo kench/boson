@@ -1,5 +1,6 @@
 #include "twitch/auth.h"
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 namespace boson::twitch {
@@ -162,6 +163,22 @@ std::optional<TokenInfo> ParseValidateResponse(std::string_view body) {
     }
   }
   return info;
+}
+
+std::vector<std::string> MissingScopes(
+    std::string_view required, const std::vector<std::string>& granted) {
+  std::vector<std::string> missing;
+  while (!required.empty()) {
+    const std::size_t space = required.find(' ');
+    const std::string_view scope = required.substr(0, space);
+    required.remove_prefix(space == std::string_view::npos ? required.size()
+                                                           : space + 1);
+    if (!scope.empty() &&
+        std::find(granted.begin(), granted.end(), scope) == granted.end()) {
+      missing.emplace_back(scope);
+    }
+  }
+  return missing;
 }
 
 }  // namespace boson::twitch

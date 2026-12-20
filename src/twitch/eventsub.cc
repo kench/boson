@@ -34,15 +34,69 @@ const json& GetObject(const json& object, const char* key) {
   return it != object.end() && it->is_object() ? *it : kEmpty;
 }
 
+int GetInt(const json& object, const char* key) {
+  if (!object.is_object()) {
+    return 0;
+  }
+  const auto it = object.find(key);
+  return it != object.end() && it->is_number_integer() ? it->get<int>() : 0;
+}
+
+bool GetBool(const json& object, const char* key) {
+  if (!object.is_object()) {
+    return false;
+  }
+  const auto it = object.find(key);
+  return it != object.end() && it->is_boolean() && it->get<bool>();
+}
+
+// The display name for `prefix` ("user", "broadcaster_user", ...): its
+// _name, else its _login, else `fallback` (e.g. for anonymous gifts).
+std::string UserName(const json& event, const std::string& prefix,
+                     const char* fallback) {
+  if (GetBool(event, "is_anonymous")) {
+    return fallback;
+  }
+  std::string name = GetString(event, (prefix + "_name").c_str());
+  if (name.empty()) {
+    name = GetString(event, (prefix + "_login").c_str());
+  }
+  return name.empty() ? fallback : name;
+}
+
+// Twitch's tier codes; Prime subs report "1000" too.
+std::string TierName(const std::string& tier) {
+  if (tier == "2000") {
+    return "Tier 2";
+  }
+  if (tier == "3000") {
+    return "Tier 3";
+  }
+  return "Tier 1";
+}
+
 }  // namespace
 
 std::string SubscriptionRequestBody(const SubscriptionType& type,
                                     const std::string& broadcaster_user_id,
                                     const std::string& session_id) {
+  json condition = json::object();
+  switch (type.condition) {
+    case SubscriptionCondition::kBroadcaster:
+      condition["broadcaster_user_id"] = broadcaster_user_id;
+      break;
+    case SubscriptionCondition::kBroadcasterAndModerator:
+      condition["broadcaster_user_id"] = broadcaster_user_id;
+      condition["moderator_user_id"] = broadcaster_user_id;
+      break;
+    case SubscriptionCondition::kToBroadcaster:
+      condition["to_broadcaster_user_id"] = broadcaster_user_id;
+      break;
+  }
   const json body = {
       {"type", type.type},
       {"version", type.version},
-      {"condition", {{"broadcaster_user_id", broadcaster_user_id}}},
+      {"condition", condition},
       {"transport", {{"method", "websocket"}, {"session_id", session_id}}},
   };
   return body.dump();
@@ -109,21 +163,55 @@ std::string DescribeCloseCode(int code) {
 std::string DescribeNotification(std::string_view subscription_type,
                                  std::string_view event_json) {
   const json event = json::parse(event_json, nullptr, false);
-  std::string name = GetString(event, "broadcaster_user_name");
-  if (name.empty()) {
-    name = GetString(event, "broadcaster_user_login");
-  }
-  if (name.empty()) {
-    name = "Your channel";  // Subscriptions are for the user's channel.
-  }
   if (subscription_type == "stream.online") {
-    return name + " went live";
+    return UserName(event, "broadcaster_user", "Your channel") + " went live";
   }
   if (subscription_type == "channel.update") {
-    return name + " updated the stream: title \"" + GetString(event, "title") +
+    return UserName(event, "broadcaster_user", "Your channel") +
+           " updated the stream: title \"" + GetString(event, "title") +
            "\", category \"" + GetString(event, "category_name") + "\"";
   }
-  return name + ": " + std::string(subscription_type) + " event";
+  if (subscription_type == "channel.follow") {
+    return UserName(event, "user", "Someone") + " followed";
+  }
+  if (subscription_type == "channel.subscribe") {
+    const std::string tier = TierName(GetString(event, "tier"));
+    if (GetBool(event, "is_gift")) {
+      return UserName(event, "user", "Someone") + " received a gifted " + tier +
+             " sub";
+    }
+    return UserName(event, "user", "Someone") + " subscribed at " + tier;
+  }
+  if (subscription_type == "channel.subscription.gift") {
+    const int total = GetInt(event, "total");
+    return UserName(event, "user", "Anonymous") + " gifted " +
+           std::to_string(total) + " " + TierName(GetString(event, "tier")) +
+           (total == 1 ? " sub" : " subs");
+  }
+  if (subscription_type == "channel.subscription.message") {
+    const int months = GetInt(event, "cumulative_months");
+    std::string text =
+        UserName(event, "user", "Someone") + " resubscribed at " +
+        TierName(GetString(event, "tier")) + " for " + std::to_string(months) +
+        (months == 1 ? " month" : " months");
+    const std::string message = GetString(GetObject(event, "message"), "text");
+    return message.empty() ? text : text + ": " + message;
+  }
+  if (subscription_type == "channel.cheer") {
+    const int bits = GetInt(event, "bits");
+    std::string text = UserName(event, "user", "Anonymous") + " cheered " +
+                       std::to_string(bits) + (bits == 1 ? " bit" : " bits");
+    const std::string message = GetString(event, "message");
+    return message.empty() ? text : text + ": " + message;
+  }
+  if (subscription_type == "channel.raid") {
+    const int viewers = GetInt(event, "viewers");
+    return UserName(event, "from_broadcaster_user", "Someone") +
+           " raided with " + std::to_string(viewers) +
+           (viewers == 1 ? " viewer" : " viewers");
+  }
+  return UserName(event, "broadcaster_user", "Your channel") + ": " +
+         std::string(subscription_type) + " event";
 }
 
 void EventSubSession::Start(Clock::time_point now) {
