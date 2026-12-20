@@ -82,8 +82,9 @@ void RunCli(const std::string& cli, const std::string& args) {
   std::printf("$ twitch %s\n", args.c_str());
   std::fflush(stdout);
   // The test drives the CLI, so it runs commands; `cli` comes from CI.
-  assert(std::system(command.c_str()) ==
-         0);  // NOLINT(bugprone-command-processor)
+  // NOLINTNEXTLINE(bugprone-command-processor)
+  const int status = std::system(command.c_str());
+  assert(status == 0);
 }
 
 // Triggers `type` (at `version`) and waits for its notification. Returns its
