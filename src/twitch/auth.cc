@@ -31,7 +31,7 @@ bool GetInt(const json& object, const char* key, int* out) {
   return true;
 }
 
-bool IsUnreserved(unsigned char c) {
+bool IsUnreserved(unsigned int c) {
   return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
          (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~';
 }
