@@ -121,7 +121,7 @@ Set `"vertical": true` in `settings.json` (or the environment variable `BOSON_VE
 
 * Windows: shared over Spout2 as **Boson Vertical**, 1080×1920 with a transparent background.
 * macOS: shared over Syphon as **Boson Vertical**, the same way (see above).
-* Linux: shown in a second window, **Boson Vertical**, over the same green as the main window, for OBS's window capture and a Chroma Key filter. It opens at 540×960 and can be resized; the overlay is drawn at the window's real pixel size, so the larger the window, the sharper the capture once OBS scales it to the canvas. Closing it leaves the main window running; it opens again at the next start.
+* Linux: shown in a second window, **Boson Vertical**, over the same green as the main window, for OBS's window capture and a Chroma Key filter. It opens at 540×960 and can be resized; the overlay is drawn at the window's real pixel size, so the larger the window, the sharper the capture once OBS scales it to the canvas. Closing it leaves the main window running; it opens again at the next start. CI checks that the window can be captured on X11 (it grabs it from outside the app under Xvfb, as OBS's Window Capture does); capturing it in OBS on a Linux desktop, and on Wayland, hasn't been tried yet.
 
 `BOSON_VERTICAL_SCREENSHOT=<file>.bmp`, with a frame limit, saves the vertical overlay's last frame.
 
