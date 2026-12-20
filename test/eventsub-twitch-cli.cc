@@ -109,8 +109,11 @@ bool Contains(const std::string& text, const std::string& part) {
 // Triggers every alert type Boson subscribes to and checks each one's alert.
 void TriggerAlerts(const std::string& cli, Events& events) {
   assert(Contains(Trigger(cli, events, "channel.follow", "2"), " followed!"));
-  assert(
-      Contains(Trigger(cli, events, "channel.subscribe", "1"), " subscribed!"));
+  // "subscribe", not "channel.subscribe": the CLI maps both its "subscribe"
+  // and "gift" triggers to channel.subscribe and picks one at random (Go map
+  // order) when given the event name, so half the time it sends a gifted sub,
+  // which rightly has no alert.
+  assert(Contains(Trigger(cli, events, "subscribe", "1"), " subscribed!"));
   assert(Contains(Trigger(cli, events, "channel.subscription.gift", "1"),
                   " gifted "));
   assert(Contains(Trigger(cli, events, "channel.subscription.message", "1"),
@@ -125,6 +128,8 @@ void TriggerAlerts(const std::string& cli, Events& events) {
 }  // namespace
 
 int main() {
+  // Unbuffered, so the events print even when an assert aborts.
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
   const char* cli = std::getenv("BOSON_TWITCH_CLI");
   if (cli == nullptr || *cli == '\0') {
     std::puts("eventsub-twitch-cli: skipped (BOSON_TWITCH_CLI isn't set)");
