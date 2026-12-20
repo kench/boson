@@ -34,6 +34,10 @@ class Overlay {
   // Draws `alert` (null for none) and the status bar for the renderer's
   // current output size.
   void Draw(SDL_Renderer* renderer, const Alert* alert);
+  // Draws only `alert` (null for none): the opaque part, for Spout.
+  void DrawAlert(SDL_Renderer* renderer, const Alert* alert);
+  // Draws only the status bar, if it's visible.
+  void DrawStatusBar(SDL_Renderer* renderer);
 
  private:
   // A font at `base_size` points on the 1280x720 canvas.
@@ -44,10 +48,13 @@ class Overlay {
 
   Overlay() = default;
   bool Load();
+  // The layout for the renderer's output, with fonts sized for it; nullopt
+  // if the size is unknown.
+  std::optional<ScreenLayout> Layout(SDL_Renderer* renderer);
   void Rescale(const ScreenLayout& layout);
   void ShowAlert(const Alert& alert);
-  void DrawAlert(SDL_Renderer* renderer, const ScreenLayout& layout) const;
-  void DrawStatusBar(SDL_Renderer* renderer, const ScreenLayout& layout) const;
+  void DrawCard(SDL_Renderer* renderer, const ScreenLayout& layout) const;
+  void DrawBar(SDL_Renderer* renderer, const ScreenLayout& layout) const;
 
   bool ttf_initialized_ = false;
   TTF_TextEngine* engine_ = nullptr;

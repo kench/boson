@@ -13,7 +13,7 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * ✅ Add dependency on SDL 3
     * ✅ Add [JSON parser](https://github.com/nlohmann/json)
     * ✅ Add [WebSocket client](https://machinezone.github.io/IXWebSocket/)
-    * ✅ Add Spout2 library (Windows; linked, not used yet)
+    * ✅ Add Spout2 library (Windows)
     * ✅ HTTP requests: IXWebSocket's HTTP client, so HTTPS and WebSockets share one TLS setup
     * ✅ Add [SDL3_ttf](https://github.com/libsdl-org/SDL_ttf) and the [Source Sans 3](https://github.com/adobe-fonts/source-sans) font
 * Functionality
@@ -26,6 +26,8 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * ✅ Draw text in the window: a status bar with the Twitch sign-in code and the latest event
     * ✅ Subscribe to follows, subscriptions, gift subs, cheers and raids (asks for the scopes they need)
     * ✅ Queue alerts and show each one for a few seconds over a background colour OBS can key out
+* Milestone 3: Spout2 on Windows
+    * Share alerts with OBS over Spout2, with a transparent background instead of chroma keying
 
 # Install dependencies
 
@@ -72,6 +74,10 @@ Keys in the Boson window:
 
 * **T** shows a test alert, to check the capture and keying.
 * **H** shows or hides the status bar at the bottom, so it stays out of the stream.
+
+## Windows: Spout2 instead of chroma keying
+
+On Windows, Boson also shares its alerts over [Spout2](https://spout.zeal.co/) as a sender named **Boson**, with a transparent background, so OBS needs no Chroma Key filter and the card's edges stay exact. Install the [OBS Spout2 plugin](https://github.com/Off-World-Live/obs-spout2-plugin), add a **Spout2 Capture** source and pick **Boson**. The Spout frame is the size of Boson's window in pixels (1280×720 by default), and holds only the alert: the status bar stays in the window.
 
 Alerts show one at a time for 6 seconds each, in the order they arrived. Gifted subs show once, as the gift (not once per recipient).
 

@@ -18,6 +18,9 @@
 #include "alert-queue.h"
 #include "options.h"
 #include "overlay.h"
+#ifdef _WIN32
+#include "spout-sender.h"
+#endif
 #include "twitch/auth-worker.h"
 #include "twitch/eventsub-worker.h"
 #include "twitch/eventsub.h"
@@ -36,6 +39,10 @@ constexpr char kTwitchClientId[] = BOSON_TWITCH_CLIENT_ID;
 // Filled behind the overlay so OBS can key it out (Chroma Key filter,
 // key colour green).
 constexpr SDL_Color kBackgroundColor = {0, 255, 0, SDL_ALPHA_OPAQUE};
+#ifdef _WIN32
+// What Spout receivers (such as OBS's Spout2 plugin) list this app as.
+constexpr char kSpoutSenderName[] = "Boson";
+#endif
 // Keys: show a test alert, and show or hide the status bar.
 constexpr SDL_Keycode kTestAlertKey = SDLK_T;
 constexpr SDL_Keycode kToggleStatusKey = SDLK_H;
@@ -62,6 +69,12 @@ struct AppState {
   // Null if fonts couldn't be loaded; the app then only logs.
   std::unique_ptr<Overlay> overlay;
   AlertQueue alerts;
+#ifdef _WIN32
+  // Null if Spout couldn't start. Each frame's alert is drawn into
+  // spout_frame (the window's size, transparent around the card) and sent.
+  std::unique_ptr<SpoutSender> spout;
+  SDL_Texture* spout_frame = nullptr;
+#endif
   // Null when Twitch sign-in is off.
   std::unique_ptr<boson::twitch::AuthWorker> twitch_auth;
   // Uses twitch_auth, so it is declared after it and destroyed first.
@@ -116,6 +129,57 @@ void StartTwitchSignIn(AppState& state) {
   state.twitch_events = std::make_unique<boson::twitch::EventSubWorker>(
       kTwitchClientId,
       [auth = state.twitch_auth.get()] { return auth->credentials(); });
+}
+
+#ifdef _WIN32
+// Draws `alert` into state.spout_frame, resized to the window first, and
+// sends it over Spout. Returns the frame, or null if that failed.
+SDL_Texture* SendSpoutFrame(AppState& state, const Alert* alert) {
+  int width = 0;
+  int height = 0;
+  if (!SDL_GetCurrentRenderOutputSize(state.renderer, &width, &height)) {
+    return nullptr;
+  }
+  if (state.spout_frame == nullptr || state.spout_frame->w != width ||
+      state.spout_frame->h != height) {
+    SDL_DestroyTexture(state.spout_frame);
+    state.spout_frame =
+        SDL_CreateTexture(state.renderer, SDL_PIXELFORMAT_ARGB8888,
+                          SDL_TEXTUREACCESS_TARGET, width, height);
+    if (state.spout_frame == nullptr) {
+      return nullptr;
+    }
+    SDL_SetTextureBlendMode(state.spout_frame, SDL_BLENDMODE_BLEND);
+  }
+  SDL_SetRenderTarget(state.renderer, state.spout_frame);
+  SDL_SetRenderDrawColor(state.renderer, 0, 0, 0, SDL_ALPHA_TRANSPARENT);
+  SDL_RenderClear(state.renderer);
+  state.overlay->DrawAlert(state.renderer, alert);
+  SDL_SetRenderTarget(state.renderer, nullptr);
+  state.spout->Send(state.spout_frame);
+  return state.spout_frame;
+}
+#endif
+
+// Draws the window: the alert and status bar over the key colour.
+void DrawFrame(AppState& state, const Alert* alert) {
+  SDL_SetRenderDrawColor(state.renderer, kBackgroundColor.r, kBackgroundColor.g,
+                         kBackgroundColor.b, kBackgroundColor.a);
+  SDL_RenderClear(state.renderer);
+  if (state.overlay == nullptr) {
+    return;
+  }
+#ifdef _WIN32
+  // With Spout, the window shows the frame that was sent, so both match.
+  if (state.spout != nullptr) {
+    if (SDL_Texture* frame = SendSpoutFrame(state, alert)) {
+      SDL_RenderTexture(state.renderer, frame, nullptr, nullptr);
+      state.overlay->DrawStatusBar(state.renderer);
+      return;
+    }
+  }
+#endif
+  state.overlay->Draw(state.renderer, alert);
 }
 
 // Saves what has been drawn this frame as a BMP if kScreenshotEnv is set.
@@ -206,6 +270,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
   // the GPU device draws to the window.
   // High pixel density makes the renderer's output real pixels on Retina
   // and scaled Windows displays; the overlay lays itself out for that size.
+#ifdef _WIN32
+  // Spout shares Direct3D 11 textures.
+  SDL_SetHint(SDL_HINT_RENDER_DRIVER, SpoutSender::kRenderDrivers);
+#endif
   if (!SDL_CreateWindowAndRenderer(
           "Boson", 1280, 720,
           SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &state->window,
@@ -214,6 +282,11 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     return SDL_APP_FAILURE;
   }
   state->overlay = Overlay::Create(state->renderer);
+#ifdef _WIN32
+  if (state->overlay != nullptr) {
+    state->spout = SpoutSender::Create(state->renderer, kSpoutSenderName);
+  }
+#endif
   if (std::getenv(kTestAlertEnv) != nullptr) {
     state->alerts.Push(TestAlert());
   }
@@ -246,13 +319,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
   AppState& state = *static_cast<AppState*>(appstate);
   HandleTwitchEvents(state);
 
-  SDL_SetRenderDrawColor(state.renderer, kBackgroundColor.r, kBackgroundColor.g,
-                         kBackgroundColor.b, kBackgroundColor.a);
-  SDL_RenderClear(state.renderer);
-  const Alert* alert = state.alerts.Update(AlertQueue::Clock::now());
-  if (state.overlay != nullptr) {
-    state.overlay->Draw(state.renderer, alert);
-  }
+  DrawFrame(state, state.alerts.Update(AlertQueue::Clock::now()));
   const bool last_frame =
       state.frame_limit != 0 && ++state.frame_count >= state.frame_limit;
   if (last_frame) {
@@ -272,6 +339,10 @@ void SDL_AppQuit(void* appstate, SDL_AppResult result) {
   if (state == nullptr) {
     return;
   }
+#ifdef _WIN32
+  // Before SDL destroys the renderer, whose device Spout shares.
+  state->spout.reset();
+#endif
   // Stops the Twitch threads; may wait for one HTTP request to finish.
   state->twitch_events.reset();
   state->twitch_auth.reset();
