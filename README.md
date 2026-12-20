@@ -29,9 +29,9 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
 * ✅ Milestone 3: Spout2 on Windows
     * ✅ Share alerts with OBS over Spout2, with a transparent background instead of chroma keying
 * Milestone 4: vertical streams
-    * Draw a 9:16 overlay alongside the 16:9 one, with the same alerts; shared over Spout2 as **Boson Vertical** on Windows (`BOSON_VERTICAL=1`)
+    * ✅ Draw a 9:16 overlay alongside the 16:9 one, with the same alerts; shared over Spout2 as **Boson Vertical** on Windows
     * ✅ Share both overlays over Syphon on macOS (**Boson** and **Boson Vertical**)
-    * A second window to capture it on Linux, and a setting to turn it on
+    * ✅ A second window to capture it on Linux, and a setting to turn it on (`"vertical"` in `settings.json`)
 * Backlog
     * Weather forecast
         * Show the forecast for a chosen location on the overlay: current conditions and the next few hours or days
@@ -97,13 +97,33 @@ On Windows, Boson also shares its alerts over [Spout2](https://spout.zeal.co/) a
 
 ## macOS: Syphon instead of chroma keying
 
-On macOS, Boson shares its alerts over [Syphon](https://syphon.github.io/) as a server named **Boson**, with a transparent background, like Spout2 on Windows. In OBS, add a **Syphon Client** source (built into OBS on macOS) and pick **Boson**; turn on **Allow Transparency** in its properties. The frame is the size of Boson's window in pixels and holds only the alert. With `BOSON_VERTICAL=1`, the vertical overlay is shared too, as **Boson Vertical**. Frames reach OBS one frame (about 17 ms) after they're drawn, so the GPU has finished them.
+On macOS, Boson shares its alerts over [Syphon](https://syphon.github.io/) as a server named **Boson**, with a transparent background, like Spout2 on Windows. In OBS, add a **Syphon Client** source (built into OBS on macOS) and pick **Boson**; turn on **Allow Transparency** in its properties. The frame is the size of Boson's window in pixels and holds only the alert. With the vertical overlay on (see Vertical streams), it's shared too, as **Boson Vertical**. Frames reach OBS one frame (about 17 ms) after they're drawn, so the GPU has finished them.
 
 To build on macOS, Syphon.framework has to be in `~/Library/Frameworks`. It has no binary release for Apple silicon, so build it from [source](https://github.com/Syphon/Syphon-Framework) with `xcodebuild -target Syphon -configuration Release ARCHS=arm64` (CI's `Build Syphon from source` step pins the commit) and copy `Syphon.framework` there.
 
-## Vertical streams (Windows and macOS, for now)
+## Settings
 
-Set `BOSON_VERTICAL=1` to also draw a 9:16 version of the overlay for vertical streams (such as a second, vertical canvas in OBS). It's shared over Spout2 as **Boson Vertical**, 1080×1920 with a transparent background, and shows the same alerts at the same time as the main overlay. The card sits in the upper part of the frame, clear of the buttons and captions vertical players draw over the lower part. On macOS it's shared over Syphon instead (see below). On Linux it isn't shown anywhere yet (a second window for capturing it is planned); `BOSON_VERTICAL_SCREENSHOT=<file>.bmp`, with a frame limit, saves its last frame.
+Boson reads its settings from `settings.json` in the same per-user folder as the Twitch tokens (`SDL_GetPrefPath("tv.kenley", "Boson")`: `~/Library/Application Support/tv.kenley/Boson` on macOS, `~/.local/share/tv.kenley/Boson` on Linux (`~/.var/app/tv.kenley.boson.Boson/data/tv.kenley/Boson` in the Flatpak), `%APPDATA%\tv.kenley\Boson` on Windows; the log names the file). If it's missing, Boson writes one with the defaults. Edit it while Boson is closed; changes apply at the next start.
+
+```json
+{
+  "vertical": false
+}
+```
+
+* `vertical`: also draw the vertical overlay (see below).
+
+Missing fields keep their defaults. If the file isn't valid JSON, Boson uses the defaults and leaves it as it is.
+
+## Vertical streams
+
+Set `"vertical": true` in `settings.json` (or the environment variable `BOSON_VERTICAL=1`, which CI uses) to also draw a 9:16 version of the overlay for vertical streams (such as a second, vertical canvas in OBS). It shows the same alerts at the same time as the main overlay. The card sits in the upper part of the frame, clear of the buttons and captions vertical players draw over the lower part.
+
+* Windows: shared over Spout2 as **Boson Vertical**, 1080×1920 with a transparent background.
+* macOS: shared over Syphon as **Boson Vertical**, the same way (see above).
+* Linux: shown in a second window, **Boson Vertical**, over the same green as the main window, for OBS's window capture and a Chroma Key filter. It opens at 540×960 and can be resized; the overlay is drawn at the window's real pixel size, so the larger the window, the sharper the capture once OBS scales it to the canvas. Closing it leaves the main window running; it opens again at the next start.
+
+`BOSON_VERTICAL_SCREENSHOT=<file>.bmp`, with a frame limit, saves the vertical overlay's last frame.
 
 Alerts show one at a time for 6 seconds each, in the order they arrived. Gifted subs show once, as the gift (not once per recipient).
 

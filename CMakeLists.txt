@@ -94,6 +94,7 @@ add_library(boson_core STATIC
   src/options.cc
   src/resources.cc
   src/screen-layout.cc
+  src/settings.cc
   src/twitch/auth.cc
   src/twitch/auth-worker.cc
   src/twitch/authenticator.cc
@@ -152,6 +153,8 @@ if (APPLE)
   find_library(SDL3_FRAMEWORK
     NAMES SDL3
     PATHS "~/Library/Frameworks"
+    # Not a Homebrew SDL3 from /opt/homebrew, which isn't a framework.
+    NO_DEFAULT_PATH
   )
 
   if(NOT SDL3_FRAMEWORK)
@@ -171,6 +174,8 @@ if (APPLE)
   find_library(SDL3_TTF_FRAMEWORK
     NAMES SDL3_ttf
     PATHS "~/Library/Frameworks"
+    # Not a Homebrew SDL3_ttf from /opt/homebrew, which isn't a framework.
+    NO_DEFAULT_PATH
   )
   if(NOT SDL3_TTF_FRAMEWORK)
     message(FATAL_ERROR "SDL3_ttf.framework could not be found!")
@@ -262,6 +267,11 @@ if(BUILD_TESTING)
   target_link_libraries(boson_options_test PRIVATE boson_core)
   boson_enable_coverage(boson_options_test)
   add_test(NAME boson_options COMMAND boson_options_test)
+
+  add_executable(boson_settings_test test/settings.cc)
+  target_link_libraries(boson_settings_test PRIVATE boson_core)
+  boson_enable_coverage(boson_settings_test)
+  add_test(NAME boson_settings COMMAND boson_settings_test)
 
   add_executable(boson_alerts_test test/alerts.cc)
   target_link_libraries(boson_alerts_test PRIVATE boson_core)

@@ -156,10 +156,13 @@ void SyphonSender::Send() {
       return;
     }
     id<MTLCommandBuffer> commands = [impl.queue commandBuffer];
+    // Syphon surfaces are bottom-up, like OpenGL textures, and clients such
+    // as OBS read them that way; SDL draws top-down, Metal's way. flipped:YES
+    // has Syphon turn the frame over as it copies it.
     [impl.server publishFrameTexture:impl.frames[impl.previous].metal
                      onCommandBuffer:commands
                          imageRegion:NSMakeRect(0, 0, impl.width, impl.height)
-                             flipped:NO];
+                             flipped:YES];
     [commands commit];
   }
 }
