@@ -153,6 +153,8 @@ if (APPLE)
   find_library(SDL3_FRAMEWORK
     NAMES SDL3
     PATHS "~/Library/Frameworks"
+    # Not a Homebrew SDL3 from /opt/homebrew, which isn't a framework.
+    NO_DEFAULT_PATH
   )
 
   if(NOT SDL3_FRAMEWORK)
@@ -172,6 +174,8 @@ if (APPLE)
   find_library(SDL3_TTF_FRAMEWORK
     NAMES SDL3_ttf
     PATHS "~/Library/Frameworks"
+    # Not a Homebrew SDL3_ttf from /opt/homebrew, which isn't a framework.
+    NO_DEFAULT_PATH
   )
   if(NOT SDL3_TTF_FRAMEWORK)
     message(FATAL_ERROR "SDL3_ttf.framework could not be found!")
