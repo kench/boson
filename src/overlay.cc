@@ -1,6 +1,8 @@
 #include "overlay.h"
 
 #include <filesystem>
+#include <string>
+#include <system_error>
 
 #include "resources.h"
 
@@ -36,6 +38,41 @@ TTF_Font* OpenFont(const ThemeFont& theme_font, float size) {
   return font;
 }
 
+// `image` as a texture, or null after logging why it can't be drawn.
+SDL_Texture* LoadImage(SDL_Renderer* renderer, const ThemeImage& image) {
+  const std::string path = image.path.string();
+  std::error_code error;
+  const std::uintmax_t bytes = std::filesystem::file_size(image.path, error);
+  if (error) {
+    SDL_Log("Couldn't read %s: %s", path.c_str(), error.message().c_str());
+    return nullptr;
+  }
+  if (bytes > kMaxThemeImageBytes) {
+    SDL_Log("Not drawing %s: it's over %d MiB", path.c_str(),
+            kMaxThemeImageMebibytes);
+    return nullptr;
+  }
+  // SDL's PNG loader is for trusted files only, which themes are.
+  SDL_Surface* surface = SDL_LoadPNG(path.c_str());
+  if (surface == nullptr) {
+    SDL_Log("Couldn't load %s: %s", path.c_str(), SDL_GetError());
+    return nullptr;
+  }
+  SDL_Texture* texture = nullptr;
+  const std::optional<std::string> problem =
+      ThemeImageProblem(image, surface->w, surface->h);
+  if (problem) {
+    SDL_Log("Not drawing %s: %s", path.c_str(), problem->c_str());
+  } else {
+    texture = SDL_CreateTextureFromSurface(renderer, surface);
+    if (texture == nullptr) {
+      SDL_Log("Couldn't use %s: %s", path.c_str(), SDL_GetError());
+    }
+  }
+  SDL_DestroySurface(surface);
+  return texture;
+}
+
 void FillRect(SDL_Renderer* renderer, const SDL_FRect& rect, ThemeColor color) {
   SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
   SDL_RenderFillRect(renderer, &rect);
@@ -54,6 +91,21 @@ int TextHeight(TTF_Text* text) {
 }
 
 }  // namespace
+
+void Overlay::Image::Load(SDL_Renderer* renderer,
+                          const std::optional<ThemeImage>& theme_image) {
+  if (theme_image) {
+    image = *theme_image;
+    texture = LoadImage(renderer, image);
+  }
+}
+
+void Overlay::Image::Draw(SDL_Renderer* renderer, const ScreenLayout& layout,
+                          const SDL_FRect& rect) const {
+  SDL_RenderTexture9Grid(renderer, texture, nullptr, image.left, image.right,
+                         image.top, image.bottom, image.scale * layout.scale,
+                         &rect);
+}
 
 std::unique_ptr<Overlay> Overlay::Create(SDL_Renderer* renderer,
                                          const OverlayLayout& design,
@@ -87,6 +139,9 @@ std::unique_ptr<Overlay> Overlay::Create(SDL_Renderer* renderer,
   set_color(overlay->detail_, theme.detail_color);
   set_color(overlay->title_, theme.title_color);
   set_color(overlay->message_, theme.message_color);
+  // An image that can't be loaded leaves its colours in its place.
+  overlay->card_image_.Load(renderer, theme.card_image);
+  overlay->status_bar_image_.Load(renderer, theme.status_bar_image);
   return overlay;
 }
 
@@ -115,6 +170,8 @@ bool Overlay::Load() {
 }
 
 Overlay::~Overlay() {
+  SDL_DestroyTexture(status_bar_image_.texture);
+  SDL_DestroyTexture(card_image_.texture);
   // Texts first, then the engine and fonts they use.
   TTF_DestroyText(message_);
   TTF_DestroyText(title_);
@@ -209,8 +266,12 @@ void Overlay::DrawCard(SDL_Renderer* renderer, const ScreenLayout& layout,
   SDL_FRect card = {layout.X((design_.canvas_width - design_.card_width) / 2),
                     layout.Y(design_.card_top), layout.Size(design_.card_width),
                     padding * 2 + title_height + message_height};
-  FillRect(renderer, card, theme_.card_color);
-  FillRect(renderer, {card.x, card.y, accent, card.h}, theme_.accent_color);
+  if (card_image_.texture != nullptr) {
+    card_image_.Draw(renderer, layout, card);
+  } else {
+    FillRect(renderer, card, theme_.card_color);
+    FillRect(renderer, {card.x, card.y, accent, card.h}, theme_.accent_color);
+  }
 
   // Centre each line in the card, to the right of the accent stripe.
   const float inner_left = card.x + accent;
@@ -228,15 +289,20 @@ void Overlay::DrawCard(SDL_Renderer* renderer, const ScreenLayout& layout,
 
 void Overlay::DrawBar(SDL_Renderer* renderer,
                       const ScreenLayout& layout) const {
-  SDL_BlendMode old_mode = SDL_BLENDMODE_NONE;
-  SDL_GetRenderDrawBlendMode(renderer, &old_mode);
-  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   const float bar_top = design_.canvas_height - design_.status_bar_height;
-  FillRect(renderer,
-           {layout.X(0), layout.Y(bar_top), layout.Size(design_.canvas_width),
-            layout.Size(design_.status_bar_height)},
-           theme_.status_bar_color);
-  SDL_SetRenderDrawBlendMode(renderer, old_mode);
+  const SDL_FRect bar = {layout.X(0), layout.Y(bar_top),
+                         layout.Size(design_.canvas_width),
+                         layout.Size(design_.status_bar_height)};
+  if (status_bar_image_.texture != nullptr) {
+    // Textures blend by default.
+    status_bar_image_.Draw(renderer, layout, bar);
+  } else {
+    SDL_BlendMode old_mode = SDL_BLENDMODE_NONE;
+    SDL_GetRenderDrawBlendMode(renderer, &old_mode);
+    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+    FillRect(renderer, bar, theme_.status_bar_color);
+    SDL_SetRenderDrawBlendMode(renderer, old_mode);
+  }
 
   TTF_DrawRendererText(status_, layout.X(design_.status_left),
                        layout.Y(bar_top + design_.status_top));

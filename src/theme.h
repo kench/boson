@@ -37,6 +37,30 @@ struct ThemeFont {
   bool operator==(const ThemeFont&) const = default;
 };
 
+// A PNG in a theme's folder, drawn as a 9-slice: stretched to fill a
+// rectangle, except that its corners keep their size and its edges stretch
+// only along their length. The slice insets say how far in from each edge,
+// in the image's pixels, the corners and edges end; zero everywhere
+// stretches the whole image.
+struct ThemeImage {
+  std::filesystem::path path;  // A full path.
+  float left = 0;
+  float right = 0;
+  float top = 0;
+  float bottom = 0;
+  // Canvas units per image pixel for the corners and edges: 0.5 for an
+  // image drawn at twice the canvas's resolution.
+  float scale = 1;
+
+  bool operator==(const ThemeImage&) const = default;
+};
+
+// Limits on a theme's images, checked before and after loading one.
+inline constexpr int kMaxThemeImageMebibytes = 16;
+inline constexpr std::uintmax_t kMaxThemeImageBytes =
+    std::uintmax_t{kMaxThemeImageMebibytes} * 1024 * 1024;
+inline constexpr int kMaxThemeImageSide = 4096;
+
 // How the overlay looks. The defaults are the look built into the app.
 struct Theme {
   std::string name = "Default";
@@ -48,6 +72,11 @@ struct Theme {
   ThemeColor status_bar_color = {0, 0, 0, 160};
   ThemeColor status_color = {255, 255, 255, 255};
   ThemeColor detail_color = {210, 210, 210, 255};
+
+  // Images drawn instead of the card (with its accent stripe) and the status
+  // bar's colours. If one can't be loaded, its colours are drawn.
+  std::optional<ThemeImage> card_image;
+  std::optional<ThemeImage> status_bar_image;
 
   ThemeFont title_font = {"fonts/source-sans/SourceSans3-Semibold.ttf"};
   ThemeFont message_font = {"fonts/source-sans/SourceSans3-Regular.ttf"};
@@ -72,6 +101,11 @@ struct ThemeParse {
 // font paths are relative to. Fails only if `text` isn't a JSON object.
 ThemeParse ParseTheme(std::string_view text,
                       const std::filesystem::path& folder);
+
+// Why an image `width` by `height` pixels can't be drawn as `image`, or
+// nothing if it can: too large, or slices that leave no middle.
+std::optional<std::string> ThemeImageProblem(const ThemeImage& image, int width,
+                                             int height);
 
 // Reads `folder`/theme.json.
 ThemeParse LoadTheme(const std::filesystem::path& folder);

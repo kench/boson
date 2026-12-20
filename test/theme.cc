@@ -126,7 +126,66 @@ void TestLayouts() {
                     "\"portrait\" should be an object"));
 }
 
-// The example in the repository stays valid.
+void TestImages() {
+  const ThemeParse parse = ParseTheme(R"({"images": {
+      "card": {"file": "art/card.png",
+               "slices": {"left": 40, "top": 24, "right": 24, "bottom": 24},
+               "scale": 0.5},
+      "status_bar": {"file": "bar.png"}}})",
+                                      kFolder);
+  assert(parse.theme.has_value());
+  assert(parse.warnings.empty());
+  assert((parse.theme->card_image ==
+          ThemeImage{kFolder / "art/card.png", 40, 24, 24, 24, 0.5F}));
+  assert((parse.theme->status_bar_image == ThemeImage{kFolder / "bar.png"}));
+  assert(!Theme{}.card_image.has_value());
+
+  // Without a usable file there's no image; other bad fields are skipped.
+  for (const char* text : {
+           R"({"images": {"card": {}}})",
+           R"({"images": {"card": {"file": "../card.png"}}})",
+           R"({"images": {"card": {"file": "/card.png"}}})",
+           R"({"images": {"card": {"file": 3}}})",
+           R"({"images": {"card": "card.png"}})",
+       }) {
+    const ThemeParse bad = ParseTheme(text, kFolder);
+    assert(bad.theme.has_value());
+    assert(!bad.theme->card_image.has_value());
+    assert(!bad.warnings.empty());
+  }
+  const ThemeParse partly = ParseTheme(R"({"images": {"card": {
+      "file": "card.png", "scale": 0, "shine": 1,
+      "slices": {"left": -1, "top": 2.5, "right": 5000, "bottom": 8,
+                 "middle": 1}}}})",
+                                       kFolder);
+  assert((partly.theme->card_image ==
+          ThemeImage{kFolder / "card.png", 0, 0, 0, 8, 1}));
+  assert(HasWarning(partly, "\"images.card.scale\""));
+  assert(HasWarning(partly, "unknown field \"images.card.shine\""));
+  assert(HasWarning(partly, "\"images.card.slices.left\""));
+  assert(HasWarning(partly, "\"images.card.slices.top\""));
+  assert(HasWarning(partly, "\"images.card.slices.right\""));
+  assert(HasWarning(partly, "unknown field \"images.card.slices.middle\""));
+  assert(HasWarning(
+      ParseTheme(R"({"images": {"badge": {"file": "b.png"}}})", kFolder),
+      "unknown image \"images.badge\""));
+  assert(HasWarning(ParseTheme(R"({"images": []})", kFolder),
+                    "\"images\" should be an object"));
+}
+
+void TestImageProblem() {
+  const ThemeImage image = {"card.png", 10, 10, 4, 4};
+  assert(!ThemeImageProblem(image, 21, 9).has_value());
+  assert(ThemeImageProblem(image, 20, 9).has_value());  // No middle column.
+  assert(ThemeImageProblem(image, 21, 8).has_value());  // No middle row.
+  assert(ThemeImageProblem(ThemeImage{}, 0, 1).has_value());
+  assert(!ThemeImageProblem(ThemeImage{}, 1, 1).has_value());
+  assert(!ThemeImageProblem(ThemeImage{}, kMaxThemeImageSide, 1).has_value());
+  assert(
+      ThemeImageProblem(ThemeImage{}, kMaxThemeImageSide + 1, 1).has_value());
+}
+
+// The examples in the repository stay valid.
 void TestExample() {
   const std::filesystem::path folder =
       std::filesystem::path(BOSON_SOURCE_DIR) / "examples/themes/teal";
@@ -135,6 +194,16 @@ void TestExample() {
   assert(parse.warnings.empty());
   assert(parse.theme->name == "Teal");
   assert((parse.theme->accent_color == ThemeColor{0x2e, 0xc4, 0xb6, 255}));
+
+  const std::filesystem::path framed =
+      std::filesystem::path(BOSON_SOURCE_DIR) / "examples/themes/framed";
+  const ThemeParse framed_parse = LoadTheme(framed);
+  assert(framed_parse.theme.has_value());
+  assert(framed_parse.warnings.empty());
+  assert(framed_parse.theme->card_image.has_value());
+  assert(framed_parse.theme->status_bar_image.has_value());
+  assert(std::filesystem::exists(framed_parse.theme->card_image->path));
+  assert(std::filesystem::exists(framed_parse.theme->status_bar_image->path));
 }
 
 void TestInstalledThemeFolder() {
@@ -155,6 +224,8 @@ int main() {
   TestColors();
   TestFonts();
   TestLayouts();
+  TestImages();
+  TestImageProblem();
   TestExample();
   TestInstalledThemeFolder();
   return 0;
