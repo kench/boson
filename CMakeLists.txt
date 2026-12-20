@@ -41,6 +41,26 @@ include(CTest)
 option(BOSON_COVERAGE "Instrument Boson and its tests for coverage (GCC/Clang)" OFF)
 
 # Adds coverage instrumentation to a target when BOSON_COVERAGE is on.
+# Compiler warnings for Boson's own code (dependencies are built separately,
+# and their headers are included as system headers, so they're unaffected).
+# CI makes them errors; local builds only warn, so a newer compiler with new
+# warnings doesn't stop a build.
+option(BOSON_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+if(MSVC)
+  add_compile_options(/W4)
+  if(BOSON_WARNINGS_AS_ERRORS)
+    add_compile_options(/WX)
+  endif()
+  # std::getenv is standard C++; MSVC's "may be unsafe" warning (C4996)
+  # suggests a non-portable replacement.
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic)
+  if(BOSON_WARNINGS_AS_ERRORS)
+    add_compile_options(-Werror)
+  endif()
+endif()
+
 function(boson_enable_coverage target)
   if(BOSON_COVERAGE)
     target_compile_options(${target} PRIVATE --coverage)
@@ -151,7 +171,7 @@ if (APPLE)
   )
   target_sources(Boson PRIVATE "${SDL3_TTF_FRAMEWORK}")
   target_link_libraries(Boson PRIVATE ${SDL3_TTF_FRAMEWORK})
-  target_include_directories(Boson PRIVATE ${SDL3_TTF_FRAMEWORK}/Headers)
+  target_include_directories(Boson SYSTEM PRIVATE ${SDL3_TTF_FRAMEWORK}/Headers)
 
   set_target_properties(Boson PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE
