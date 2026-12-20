@@ -70,12 +70,12 @@ jobs:
           git ls-files 'src/*.cc' 'test/*.cc' | grep -v spout \
             | xargs -P "$(nproc)" -n 1 clang-tidy -p build --quiet
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-linux.bmp timeout 60s build/boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-linux.bmp BOSON_VERTICAL=1 BOSON_VERTICAL_SCREENSHOT=screenshot-linux-vertical.bmp timeout 60s build/boson
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:
           name: screenshot-linux
-          path: screenshot-linux.bmp
+          path: screenshot-linux*.bmp
       - name: Run tests
         run: |
           cp CTestCustom.cmake build
@@ -175,12 +175,12 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-macos.bmp gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-macos.bmp BOSON_VERTICAL=1 BOSON_VERTICAL_SCREENSHOT=screenshot-macos-vertical.bmp gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:
           name: screenshot-macos
-          path: screenshot-macos.bmp
+          path: screenshot-macos*.bmp
       - name: Run tests
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Show bundle identifier and version
@@ -279,12 +279,12 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: 'BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-windows.bmp timeout 60s build/Release/boson'
+        run: 'BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-windows.bmp BOSON_VERTICAL=1 BOSON_VERTICAL_SCREENSHOT=screenshot-windows-vertical.bmp timeout 60s build/Release/boson'
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:
           name: screenshot-windows
-          path: screenshot-windows.bmp
+          path: screenshot-windows*.bmp
       - name: Run tests
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Upload build output

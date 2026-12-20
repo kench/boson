@@ -9,17 +9,6 @@ namespace {
 constexpr char kSemiboldFile[] = "fonts/source-sans/SourceSans3-Semibold.ttf";
 constexpr char kRegularFile[] = "fonts/source-sans/SourceSans3-Regular.ttf";
 
-// Layout on the 1280x720 canvas.
-constexpr SDL_FRect kStatusBar = {0, 636, 1280, 84};
-constexpr float kStatusLeft = 24;
-constexpr float kStatusTop = 644;
-constexpr float kDetailTop = 684;
-constexpr float kCardWidth = 960;
-constexpr float kCardTop = 48;
-constexpr float kCardPadding = 32;
-constexpr float kCardAccentWidth = 10;
-constexpr float kTitleMessageGap = 8;
-
 constexpr SDL_Color kCardColor = {24, 24, 32, SDL_ALPHA_OPAQUE};
 constexpr SDL_Color kAccentColor = {145, 70, 255, SDL_ALPHA_OPAQUE};
 
@@ -47,11 +36,6 @@ void FillRect(SDL_Renderer* renderer, const SDL_FRect& rect, SDL_Color color) {
   SDL_RenderFillRect(renderer, &rect);
 }
 
-SDL_FRect ToPixels(const ScreenLayout& layout, const SDL_FRect& canvas) {
-  return {layout.X(canvas.x), layout.Y(canvas.y), layout.Size(canvas.w),
-          layout.Size(canvas.h)};
-}
-
 int TextWidth(TTF_Text* text) {
   int width = 0;
   TTF_GetTextSize(text, &width, nullptr);
@@ -66,8 +50,9 @@ int TextHeight(TTF_Text* text) {
 
 }  // namespace
 
-std::unique_ptr<Overlay> Overlay::Create(SDL_Renderer* renderer) {
-  std::unique_ptr<Overlay> overlay(new Overlay());
+std::unique_ptr<Overlay> Overlay::Create(SDL_Renderer* renderer,
+                                         const OverlayLayout& design) {
+  std::unique_ptr<Overlay> overlay(new Overlay(design));
   if (!overlay->Load()) {
     return nullptr;
   }
@@ -102,10 +87,14 @@ bool Overlay::Load() {
     return false;
   }
   ttf_initialized_ = true;
-  status_font_ = {OpenFont(kSemiboldFile, 30), 30};
-  detail_font_ = {OpenFont(kRegularFile, 22), 22};
-  title_font_ = {OpenFont(kSemiboldFile, 56), 56};
-  message_font_ = {OpenFont(kRegularFile, 34), 34};
+  status_font_ = {OpenFont(kSemiboldFile, design_.status_size),
+                  design_.status_size};
+  detail_font_ = {OpenFont(kRegularFile, design_.detail_size),
+                  design_.detail_size};
+  title_font_ = {OpenFont(kSemiboldFile, design_.title_size),
+                 design_.title_size};
+  message_font_ = {OpenFont(kRegularFile, design_.message_size),
+                   design_.message_size};
   if (status_font_.font == nullptr || detail_font_.font == nullptr ||
       title_font_.font == nullptr || message_font_.font == nullptr) {
     return false;
@@ -171,7 +160,8 @@ std::optional<ScreenLayout> Overlay::Layout(SDL_Renderer* renderer) {
   if (!SDL_GetCurrentRenderOutputSize(renderer, &width, &height)) {
     return std::nullopt;
   }
-  const ScreenLayout layout = ScreenLayout::Fit(width, height);
+  const ScreenLayout layout = ScreenLayout::Fit(
+      width, height, design_.canvas_width, design_.canvas_height);
   if (layout.scale != scale_) {
     Rescale(layout);
   }
@@ -184,8 +174,9 @@ void Overlay::Rescale(const ScreenLayout& layout) {
        {&status_font_, &detail_font_, &title_font_, &message_font_}) {
     TTF_SetFontSize(font->font, font->base_size * scale_);
   }
-  const int wrap = static_cast<int>(
-      layout.Size(kCardWidth - 2 * kCardPadding - kCardAccentWidth));
+  const int wrap = static_cast<int>(layout.Size(design_.card_width -
+                                                2 * design_.card_padding -
+                                                design_.card_accent_width));
   TTF_SetTextWrapWidth(title_, wrap);
   TTF_SetTextWrapWidth(message_, wrap);
 }
@@ -199,30 +190,30 @@ void Overlay::ShowAlert(const Alert& alert) {
 void Overlay::DrawCard(SDL_Renderer* renderer, const ScreenLayout& layout,
                        const Alert& alert) const {
   const bool has_message = !alert.message.empty();
-  const float padding = layout.Size(kCardPadding);
+  const float padding = layout.Size(design_.card_padding);
   const auto title_height = static_cast<float>(TextHeight(title_));
   const float message_height =
-      has_message ? layout.Size(kTitleMessageGap) +
+      has_message ? layout.Size(design_.title_message_gap) +
                         static_cast<float>(TextHeight(message_))
                   : 0;
-  SDL_FRect card = {layout.X((ScreenLayout::kCanvasWidth - kCardWidth) / 2),
-                    layout.Y(kCardTop), layout.Size(kCardWidth),
+  const float accent = layout.Size(design_.card_accent_width);
+  SDL_FRect card = {layout.X((design_.canvas_width - design_.card_width) / 2),
+                    layout.Y(design_.card_top), layout.Size(design_.card_width),
                     padding * 2 + title_height + message_height};
   FillRect(renderer, card, kCardColor);
-  FillRect(renderer, {card.x, card.y, layout.Size(kCardAccentWidth), card.h},
-           kAccentColor);
+  FillRect(renderer, {card.x, card.y, accent, card.h}, kAccentColor);
 
   // Centre each line in the card, to the right of the accent stripe.
-  const float inner_left = card.x + layout.Size(kCardAccentWidth);
-  const float inner_width = card.w - layout.Size(kCardAccentWidth);
+  const float inner_left = card.x + accent;
+  const float inner_width = card.w - accent;
   const auto centred = [&](TTF_Text* text) {
     return inner_left + (inner_width - static_cast<float>(TextWidth(text))) / 2;
   };
   TTF_DrawRendererText(title_, centred(title_), card.y + padding);
   if (has_message) {
-    TTF_DrawRendererText(
-        message_, centred(message_),
-        card.y + padding + title_height + layout.Size(kTitleMessageGap));
+    TTF_DrawRendererText(message_, centred(message_),
+                         card.y + padding + title_height +
+                             layout.Size(design_.title_message_gap));
   }
 }
 
@@ -231,9 +222,15 @@ void Overlay::DrawBar(SDL_Renderer* renderer,
   SDL_BlendMode old_mode = SDL_BLENDMODE_NONE;
   SDL_GetRenderDrawBlendMode(renderer, &old_mode);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-  FillRect(renderer, ToPixels(layout, kStatusBar), {0, 0, 0, 160});
+  const float bar_top = design_.canvas_height - design_.status_bar_height;
+  FillRect(renderer,
+           {layout.X(0), layout.Y(bar_top), layout.Size(design_.canvas_width),
+            layout.Size(design_.status_bar_height)},
+           {0, 0, 0, 160});
   SDL_SetRenderDrawBlendMode(renderer, old_mode);
 
-  TTF_DrawRendererText(status_, layout.X(kStatusLeft), layout.Y(kStatusTop));
-  TTF_DrawRendererText(detail_, layout.X(kStatusLeft), layout.Y(kDetailTop));
+  TTF_DrawRendererText(status_, layout.X(design_.status_left),
+                       layout.Y(bar_top + design_.status_top));
+  TTF_DrawRendererText(detail_, layout.X(design_.status_left),
+                       layout.Y(bar_top + design_.detail_top));
 }

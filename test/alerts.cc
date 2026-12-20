@@ -8,6 +8,7 @@
 #include <string>
 
 #include "alert-queue.h"
+#include "overlay-layout.h"
 #include "screen-layout.h"
 
 namespace {
@@ -75,26 +76,61 @@ void TestDropsOldestWhenFull() {
 }
 
 void TestScreenLayout() {
-  ScreenLayout layout = ScreenLayout::Fit(1280, 720);
+  constexpr float kWide = 1280;
+  constexpr float kTall = 720;
+  ScreenLayout layout = ScreenLayout::Fit(1280, 720, kWide, kTall);
   assert(layout.scale == 1 && layout.offset_x == 0 && layout.offset_y == 0);
 
   // Retina: twice the pixels.
-  layout = ScreenLayout::Fit(2560, 1440);
+  layout = ScreenLayout::Fit(2560, 1440, kWide, kTall);
   assert(layout.scale == 2 && layout.X(10) == 20 && layout.Size(30) == 60);
 
   // Wider than 16:9: bars at the sides.
-  layout = ScreenLayout::Fit(1920, 720);
+  layout = ScreenLayout::Fit(1920, 720, kWide, kTall);
   assert(layout.scale == 1 && layout.offset_x == 320 && layout.offset_y == 0);
   assert(layout.X(0) == 320 && layout.Y(0) == 0);
 
   // Taller: bars above and below.
-  layout = ScreenLayout::Fit(640, 720);
+  layout = ScreenLayout::Fit(640, 720, kWide, kTall);
   assert(layout.scale == 0.5f && layout.offset_x == 0 &&
          layout.offset_y == 180);
 
   // A minimised window has no size.
-  layout = ScreenLayout::Fit(0, 0);
+  layout = ScreenLayout::Fit(0, 0, kWide, kTall);
   assert(layout.scale == 1);
+  // Nor does an empty canvas.
+  layout = ScreenLayout::Fit(1280, 720, 0, 0);
+  assert(layout.scale == 1);
+}
+
+// The portrait canvas fills a 1080x1920 vertical frame exactly, and a
+// landscape window gets it centred with bars at the sides.
+void TestPortraitLayout() {
+  ScreenLayout layout = ScreenLayout::Fit(
+      1080, 1920, kPortraitLayout.canvas_width, kPortraitLayout.canvas_height);
+  assert(layout.scale == 1.5f && layout.offset_x == 0 && layout.offset_y == 0);
+
+  layout = ScreenLayout::Fit(1280, 720, kPortraitLayout.canvas_width,
+                             kPortraitLayout.canvas_height);
+  assert(layout.scale == 720.0f / 1280 && layout.offset_y == 0);
+  assert(layout.X(0) > 0 && layout.X(kPortraitLayout.canvas_width) < 1280);
+}
+
+// Both designs fit their card and status bar on the canvas.
+void TestOverlayLayouts() {
+  for (const OverlayLayout& design : {kLandscapeLayout, kPortraitLayout}) {
+    assert(design.card_width > 0 && design.card_width <= design.canvas_width);
+    assert(design.card_top >= 0 && design.card_top < design.canvas_height);
+    assert(design.card_width >
+           2 * design.card_padding + design.card_accent_width);
+    assert(design.status_bar_height < design.canvas_height);
+    assert(design.status_top < design.detail_top &&
+           design.detail_top < design.status_bar_height);
+  }
+  // The portrait card stays in the upper part of the screen, clear of the
+  // captions and buttons vertical players draw lower down.
+  assert(kPortraitLayout.card_top < kPortraitLayout.canvas_height / 4);
+  assert(kPortraitLayout.canvas_height > kPortraitLayout.canvas_width);
 }
 
 }  // namespace
@@ -106,6 +142,8 @@ int main() {
   TestAlertArrivingAfterQuietShowsAtOnce();
   TestDropsOldestWhenFull();
   TestScreenLayout();
+  TestPortraitLayout();
+  TestOverlayLayouts();
   std::puts("alerts: all tests passed");
   return 0;
 }
