@@ -1,0 +1,26 @@
+{
+  "name": "Framed",
+  "colors": {
+    "title": "#F4D58D",
+    "message": "#FFFFFF",
+    "detail": "#E8E2CF"
+  },
+  "images": {
+    "card": {
+      "file": "card.png",
+      "slices": {"left": 24, "right": 24, "top": 24, "bottom": 24}
+    },
+    "status_bar": {
+      "file": "status-bar.png",
+      "slices": {"top": 4}
+    }
+  },
+  "landscape": {
+    "card_padding": 36,
+    "card_accent_width": 0
+  },
+  "portrait": {
+    "card_padding": 32,
+    "card_accent_width": 0
+  }
+}

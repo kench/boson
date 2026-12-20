@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include <nlohmann/json.hpp>
+#include <string>
 #include <utility>
 
 namespace {
@@ -64,6 +65,31 @@ constexpr std::array<FontField, 4> kFontFields = {{
     {"detail", &Theme::detail_font},
 }};
 
+struct ImageField {
+  const char* name;
+  std::optional<ThemeImage> Theme::* member;
+};
+
+constexpr std::array<ImageField, 2> kImageFields = {{
+    {"card", &Theme::card_image},
+    {"status_bar", &Theme::status_bar_image},
+}};
+
+struct SliceField {
+  const char* name;
+  float ThemeImage::* member;
+};
+
+constexpr std::array<SliceField, 4> kSliceFields = {{
+    {"left", &ThemeImage::left},
+    {"right", &ThemeImage::right},
+    {"top", &ThemeImage::top},
+    {"bottom", &ThemeImage::bottom},
+}};
+
+// Corners drawn more than 16 times their size would be a typo.
+constexpr float kMaxImageScale = 16;
+
 int HexDigit(char c) {
   if (c >= '0' && c <= '9') {
     return c - '0';
@@ -109,6 +135,14 @@ bool IsInsideFolder(const std::filesystem::path& path) {
   return true;
 }
 
+// "parent.key", the name of a field in an object.
+std::string Child(const std::string& parent, const std::string& key) {
+  std::string name = parent;
+  name += '.';
+  name += key;
+  return name;
+}
+
 class Parser {
  public:
   explicit Parser(std::filesystem::path folder) : folder_(std::move(folder)) {}
@@ -132,6 +166,8 @@ class Parser {
         ReadColors(value, theme);
       } else if (key == "fonts") {
         ReadFonts(value, theme);
+      } else if (key == "images") {
+        ReadImages(value, theme);
       } else if (key == "landscape") {
         ReadLayout(key, value, theme.landscape);
       } else if (key == "portrait") {
@@ -198,17 +234,113 @@ class Parser {
         Warn("unknown font \"fonts." + key + "\"");
         continue;
       }
-      if (!value.is_string()) {
-        Warn("\"fonts." + key + "\" should be a file name");
+      std::optional<std::filesystem::path> path =
+          ReadPath("fonts." + key, value);
+      if (path) {
+        theme.*(field->member) = {std::move(*path), /*bundled=*/false};
+      }
+    }
+  }
+
+  // A file name relative to the theme's folder, made a full path; nothing,
+  // after a warning, if it isn't one or leaves the folder.
+  std::optional<std::filesystem::path> ReadPath(const std::string& name,
+                                                const json& value) {
+    if (!value.is_string()) {
+      Warn("\"" + name + "\" should be a file name");
+      return std::nullopt;
+    }
+    const std::filesystem::path relative =
+        std::filesystem::path(value.get<std::string>()).lexically_normal();
+    if (!IsInsideFolder(relative)) {
+      Warn("\"" + name + "\" must be a file inside the theme's folder");
+      return std::nullopt;
+    }
+    return folder_ / relative;
+  }
+
+  void ReadImages(const json& images, Theme& theme) {
+    if (!CheckObject("images", images)) {
+      return;
+    }
+    for (const auto& [key, value] : images.items()) {
+      const ImageField* field = nullptr;
+      for (const ImageField& candidate : kImageFields) {
+        if (key == candidate.name) {
+          field = &candidate;
+        }
+      }
+      if (field == nullptr) {
+        Warn("unknown image \"images." + key + "\"");
         continue;
       }
-      const std::filesystem::path relative =
-          std::filesystem::path(value.get<std::string>()).lexically_normal();
-      if (!IsInsideFolder(relative)) {
-        Warn("\"fonts." + key + "\" must be a file inside the theme's folder");
+      std::optional<ThemeImage> image = ReadImage("images." + key, value);
+      if (image) {
+        theme.*(field->member) = std::move(image);
+      }
+    }
+  }
+
+  // An image, or nothing (after a warning) if it has no usable file.
+  // Other bad fields keep their defaults.
+  std::optional<ThemeImage> ReadImage(const std::string& name,
+                                      const json& values) {
+    if (!CheckObject(name, values)) {
+      return std::nullopt;
+    }
+    if (!values.contains("file")) {
+      Warn("\"" + name + R"(" needs a "file")");
+      return std::nullopt;
+    }
+    ThemeImage image;
+    for (const auto& [key, value] : values.items()) {
+      const std::string full_name = Child(name, key);
+      if (key == "file") {
+        std::optional<std::filesystem::path> path = ReadPath(full_name, value);
+        if (!path) {
+          return std::nullopt;
+        }
+        image.path = std::move(*path);
+      } else if (key == "slices") {
+        ReadSlices(full_name, value, image);
+      } else if (key == "scale") {
+        if (!value.is_number() || !std::isfinite(value.get<float>()) ||
+            value.get<float>() <= 0 || value.get<float>() > kMaxImageScale) {
+          Warn("\"" + full_name + "\" should be a number above 0, at most 16");
+          continue;
+        }
+        image.scale = value.get<float>();
+      } else {
+        Warn("unknown field \"" + full_name + "\"");
+      }
+    }
+    return image;
+  }
+
+  void ReadSlices(const std::string& name, const json& values,
+                  ThemeImage& image) {
+    if (!CheckObject(name, values)) {
+      return;
+    }
+    for (const auto& [key, value] : values.items()) {
+      const SliceField* field = nullptr;
+      for (const SliceField& candidate : kSliceFields) {
+        if (key == candidate.name) {
+          field = &candidate;
+        }
+      }
+      const std::string full_name = Child(name, key);
+      if (field == nullptr) {
+        Warn("unknown field \"" + full_name + "\"");
         continue;
       }
-      theme.*(field->member) = {folder_ / relative, /*bundled=*/false};
+      const std::int64_t pixels =
+          value.is_number_integer() ? value.get<std::int64_t>() : -1;
+      if (pixels < 0 || pixels > kMaxThemeImageSide) {
+        Warn("\"" + full_name + "\" should be a whole number of pixels");
+        continue;
+      }
+      image.*(field->member) = static_cast<float>(pixels);
     }
   }
 
@@ -224,9 +356,7 @@ class Parser {
           field = &candidate;
         }
       }
-      std::string full_name = name;
-      full_name += '.';
-      full_name += key;
+      const std::string full_name = Child(name, key);
       if (field == nullptr) {
         Warn("unknown field \"" + full_name + "\"");
         continue;
@@ -254,6 +384,22 @@ class Parser {
 ThemeParse ParseTheme(std::string_view text,
                       const std::filesystem::path& folder) {
   return Parser(folder).Parse(text);
+}
+
+std::optional<std::string> ThemeImageProblem(const ThemeImage& image, int width,
+                                             int height) {
+  if (width <= 0 || height <= 0) {
+    return "it's empty";
+  }
+  if (width > kMaxThemeImageSide || height > kMaxThemeImageSide) {
+    return "it's larger than " + std::to_string(kMaxThemeImageSide) +
+           " pixels a side";
+  }
+  if (image.left + image.right >= static_cast<float>(width) ||
+      image.top + image.bottom >= static_cast<float>(height)) {
+    return "its slices leave no middle to stretch";
+  }
+  return std::nullopt;
 }
 
 ThemeParse LoadTheme(const std::filesystem::path& folder) {

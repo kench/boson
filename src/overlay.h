@@ -53,6 +53,19 @@ class Overlay {
     float base_size = 0;
   };
 
+  // One of the theme's images, drawn as a 9-slice; a null texture (none, or
+  // one that couldn't be loaded) means the element's colours are drawn.
+  struct Image {
+    SDL_Texture* texture = nullptr;  // Owned; freed by ~Overlay().
+    ThemeImage image;
+
+    void Load(SDL_Renderer* renderer,
+              const std::optional<ThemeImage>& theme_image);
+    // Fills `rect`.
+    void Draw(SDL_Renderer* renderer, const ScreenLayout& layout,
+              const SDL_FRect& rect) const;
+  };
+
   Overlay(const OverlayLayout& design, Theme theme)
       : design_(design), theme_(std::move(theme)) {}
   bool Load();
@@ -78,6 +91,8 @@ class Overlay {
   TTF_Text* detail_ = nullptr;
   TTF_Text* title_ = nullptr;
   TTF_Text* message_ = nullptr;
+  Image card_image_;
+  Image status_bar_image_;
 
   float scale_ = 0;  // The layout scale the fonts are sized for.
   std::optional<Alert> shown_alert_;

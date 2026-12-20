@@ -119,15 +119,19 @@ Missing fields keep their defaults. If the file isn't valid JSON, Boson uses the
 
 ## Themes
 
-A theme changes the overlay's colours, fonts and sizes. It's a folder with a `theme.json`, installed in `themes/` in the settings folder (so `themes/teal/theme.json` is the theme `teal`), and picked with `"theme"` in `settings.json`. To try a theme without installing it, point `BOSON_THEME` at its folder. [examples/themes/teal](examples/themes/teal/theme.json) is an example to start from.
+A theme changes the overlay's colours, fonts, sizes and images. It's a folder with a `theme.json`, installed in `themes/` in the settings folder (so `themes/teal/theme.json` is the theme `teal`), and picked with `"theme"` in `settings.json`. To try a theme without installing it, point `BOSON_THEME` at its folder. [examples/themes/teal](examples/themes/teal/theme.json) is an example to start from, and [examples/themes/framed](examples/themes/framed/theme.json) one with images.
 
-Only install themes from people you trust: themes carry font files (and, later, images), and Boson opens them as trusted files.
+Only install themes from people you trust: themes carry font files and images, and Boson opens them as trusted files.
 
 ```json
 {
   "name": "Teal",
   "colors": {"card": "#0E2A2F", "accent": "#2EC4B6", "status_bar": "#00000099"},
   "fonts": {"title": "fonts/MyDisplayFont.ttf"},
+  "images": {
+    "card": {"file": "card.png", "slices": {"left": 24, "right": 24, "top": 24, "bottom": 24}},
+    "status_bar": {"file": "status-bar.png", "slices": {"top": 4}}
+  },
   "landscape": {"card_width": 880, "card_top": 40},
   "portrait": {"card_top": 240}
 }
@@ -138,9 +142,15 @@ Every field is optional; whatever a theme leaves out keeps the built-in look.
 * `name`: shown in the log.
 * `colors`: `card`, `accent` (the stripe down the card's left side), `title`, `message`, `status_bar`, `status` and `detail` (the status bar's two lines), each `"#RRGGBB"` or `"#RRGGBBAA"`. A colour that isn't fully opaque only shows as see-through in the Spout and Syphon output; in the window, over the key colour, it's drawn solid.
 * `fonts`: `title`, `message`, `status` and `detail`, each a TrueType or OpenType file inside the theme's folder. Check the font's licence allows it to be shared with the theme.
+* `images`: `card` and `status_bar`, each drawn in place of that element's colours (the card's image replaces its accent stripe too). Each is a PNG inside the theme's folder, at most 16 MiB and 4096 pixels a side, drawn as a 9-slice: stretched to fit, except that its corners keep their size and its edges stretch only along their length.
+  * `file`: the PNG.
+  * `slices`: `left`, `right`, `top` and `bottom`, how far in from each edge (in the image's pixels) the corners and edges end. Each defaults to 0; they must leave at least a pixel of middle. All 0 stretches the whole image.
+  * `scale`: canvas units per image pixel for the corners and edges, default 1. Use 0.5 for an image drawn at twice the canvas's resolution.
+
+  Text is still placed by `card_padding` and `card_accent_width`, so set those to clear the image's border (`card_accent_width` to 0 if it has no stripe). The card is as tall as its text, so it should look right at any height. In the window, the image's see-through pixels show the key colour, and partly see-through ones blend with it, which chroma keying handles badly: keep the card's edges hard (fully opaque or fully clear) if you use the window. The Spout and Syphon output keeps them.
 * `landscape` and `portrait`: sizes and positions for the main (1280×720) and vertical (720×1280) overlays, in units of that canvas: `card_width`, `card_top`, `card_padding`, `card_accent_width`, `title_message_gap`, `title_size`, `message_size`, `status_bar_height`, `status_left`, `status_top`, `detail_top`, `status_size` and `detail_size`. Font sizes are in points on the canvas.
 
-Boson logs each problem it finds in a theme (an unknown field, a colour it can't read, a font outside the theme's folder) and keeps the built-in value for that field. If `theme.json` can't be read, or a font can't be opened, it uses the built-in look. Themes are read once, at start.
+Boson logs each problem it finds in a theme (an unknown field, a colour it can't read, a file outside the theme's folder) and keeps the built-in value for that field. If `theme.json` can't be read, or a font can't be opened, it uses the built-in look. An image it can't load or draw is logged, and that element's colours are drawn instead. Themes are read once, at start.
 
 ## Vertical streams
 
