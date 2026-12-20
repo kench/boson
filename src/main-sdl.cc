@@ -97,6 +97,11 @@ void StartTwitchSignIn(AppState& state) {
                "Twitch sign-in is off: build with -DBOSON_TWITCH_CLIENT_ID");
     return;
   }
+  if (std::getenv(kNoTwitchEnv) != nullptr) {
+    ShowStatus(state, std::string("Twitch sign-in is off: ") + kNoTwitchEnv +
+                          " is set");
+    return;
+  }
   char* pref_path = SDL_GetPrefPath(kPrefOrganization, kPrefApplication);
   if (pref_path == nullptr) {
     ShowStatus(state, std::string("Twitch sign-in is off: no folder for "

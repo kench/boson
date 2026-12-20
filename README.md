@@ -55,7 +55,7 @@ Set `BOSON_SCREENSHOT=<file>.bmp` together with `BOSON_QUIT_AFTER_FRAMES` to sav
 
 # Twitch sign-in
 
-Sign-in is off unless the build knows Boson's Twitch **Client ID** (`BOSON_TWITCH_CLIENT_ID`). The `default` preset in `CMakeUserPresets.json` sets Boson's own ID, which is public. The CI presets leave it empty so tests never start a sign-in. For another Twitch application, register it at https://dev.twitch.tv/console with **Client Type: Public** (no client secret is used) and pass `-DBOSON_TWITCH_CLIENT_ID=<client id>`.
+Every build signs in with Boson's own Twitch **Client ID** (`BOSON_TWITCH_CLIENT_ID`), which is public, so CI's builds (the downloadable Windows `Artifacts`, the macOS bundle and the Flatpak) can sign in too. Set the environment variable `BOSON_NO_TWITCH=1` to run without signing in; CI's own runs of the app and the `boson` test do, so they never start a sign-in. Pass `-DBOSON_TWITCH_CLIENT_ID=` (empty) to build without sign-in at all. For another Twitch application, register it at https://dev.twitch.tv/console with **Client Type: Public** (no client secret is used) and pass `-DBOSON_TWITCH_CLIENT_ID=<client id>`.
 
 On start, Boson opens Twitch's activation page and logs a code to check; approve it there. Tokens are kept in `twitch-tokens.json` in SDL's per-user folder for the app (`SDL_GetPrefPath("tv.kenley", "Boson")`), readable only by your account on macOS and Linux. Delete that file to sign out. This file is temporary until tokens move to the system keychain.
 
