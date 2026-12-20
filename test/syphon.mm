@@ -19,10 +19,15 @@ namespace {
 constexpr char kName[] = "Boson test";
 constexpr int kWidth = 64;
 constexpr int kHeight = 32;
-// Byte offsets of a pixel in the top-right (red) and bottom-left
-// (transparent) quarters, so a flipped or mirrored frame fails.
-constexpr int kTopRight = (kHeight / 4 * kWidth + kWidth * 3 / 4) * 4;
-constexpr int kBottomLeft = (kHeight * 3 / 4 * kWidth + kWidth / 4) * 4;
+// Byte offset of the pixel at `x`, `y` in a frame read back from Syphon.
+constexpr int Offset(int x, int y) { return (y * kWidth + x) * 4; }
+// Syphon surfaces are bottom-up (row 0 is the bottom of the image), the way
+// OpenGL clients such as OBS read them, and SyphonMetalClient hands them back
+// as they are. So the top-right quarter drawn red is in the last rows. The
+// other two pixels would be red if the frame were upside down or mirrored.
+constexpr int kRed = Offset(kWidth * 3 / 4, kHeight * 3 / 4);
+constexpr int kClearIfUpright = Offset(kWidth * 3 / 4, kHeight / 4);
+constexpr int kClearIfNotMirrored = Offset(kWidth / 4, kHeight * 3 / 4);
 
 // Transparent, with the top-right quarter opaque red.
 void DrawFrame(SDL_Renderer* renderer, SDL_Texture* frame) {
@@ -116,14 +121,16 @@ int main() {
       ReadPixels(queue, image, pixels);
       const auto* bytes = static_cast<const unsigned char*>(pixels.contents);
       // Wait for the red quarter: the first frames can be empty.
-      received = bytes[kTopRight + 3] != 0;
+      received = bytes[kRed + 3] != 0 || bytes[kClearIfUpright + 3] != 0;
       if (received) {
-        std::printf("top right BGRA: %d %d %d %d\n", bytes[kTopRight], bytes[kTopRight + 1],
-                    bytes[kTopRight + 2], bytes[kTopRight + 3]);
-        std::printf("bottom left alpha: %d\n", bytes[kBottomLeft + 3]);
-        assert(bytes[kTopRight] == 0 && bytes[kTopRight + 1] == 0 && bytes[kTopRight + 2] == 255 &&
-               bytes[kTopRight + 3] == 255);
-        assert(bytes[kBottomLeft + 3] == 0);
+        std::printf("top right BGRA: %d %d %d %d\n", bytes[kRed], bytes[kRed + 1], bytes[kRed + 2],
+                    bytes[kRed + 3]);
+        std::printf("alpha where an upside-down or mirrored frame is red: %d %d\n",
+                    bytes[kClearIfUpright + 3], bytes[kClearIfNotMirrored + 3]);
+        assert(bytes[kRed] == 0 && bytes[kRed + 1] == 0 && bytes[kRed + 2] == 255 &&
+               bytes[kRed + 3] == 255);
+        assert(bytes[kClearIfUpright + 3] == 0);
+        assert(bytes[kClearIfNotMirrored + 3] == 0);
       }
     }
     assert(received);
