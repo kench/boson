@@ -31,7 +31,9 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
 * Backlog
     * Weather forecast
         * Show the forecast for a chosen location on the overlay: current conditions and the next few hours or days
-        * Choose a provider that works without a secret in the app (a keyless API, or the user's own key)
+        * Providers that need no key or secret in the app, chosen by where the location is:
+            * Japan: the Japan Meteorological Agency's forecast data (`https://www.jma.go.jp/bosai/forecast/data/forecast/{area code}.json`, area codes from `bosai/common/const/area.json`). It carries JMA's own weather codes and phrasing (such as 晴れ時々曇り), the basis for Japanese icons. It's what jma.go.jp itself loads, not a documented API, so expect format changes and check JMA's terms and attribution rules first.
+            * United States: the [National Weather Service API](https://www.weather.gov/documentation/services-web-api) (`api.weather.gov`). Free and documented, US only, and asks for an identifying User-Agent.
         * Units and formats follow the region (°C or °F, km/h or mph)
     * Languages: English and Japanese
         * Translate all on-screen text and alert messages; follow the system's language (`SDL_GetPreferredLocales`), with a setting to override it
