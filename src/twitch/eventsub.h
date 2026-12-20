@@ -4,11 +4,13 @@
 #include <chrono>
 #include <cstddef>
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
 #include <vector>
 
+#include "alert.h"
 #include "twitch/http.h"
 
 namespace boson::twitch {
@@ -71,6 +73,12 @@ std::string DescribeCloseCode(int code);
 std::string DescribeNotification(std::string_view subscription_type,
                                  std::string_view event_json);
 
+// The on-screen alert for a notification, or nullopt if it isn't one viewers
+// would celebrate (stream.online, channel.update, or a sub that's part of
+// a gift, which channel.subscription.gift already covers).
+std::optional<Alert> AlertForNotification(std::string_view subscription_type,
+                                          std::string_view event_json);
+
 // What a message from the EventSub WebSocket means for the connection.
 struct EventSubMessage {
   enum class Type {
@@ -92,6 +100,8 @@ struct EventSubMessage {
   std::string reconnect_url;
   std::string subscription_type;
   std::string text;
+  // For kNotification, the alert to show, if any.
+  std::optional<Alert> alert;
 };
 
 // Reads EventSub messages and keeps track of when the connection should be

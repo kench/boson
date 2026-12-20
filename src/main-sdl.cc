@@ -15,8 +15,9 @@
 #endif
 #include <SDL3/SDL_main.h>
 
+#include "alert-queue.h"
 #include "options.h"
-#include "status-bar.h"
+#include "overlay.h"
 #include "twitch/auth-worker.h"
 #include "twitch/eventsub-worker.h"
 #include "twitch/eventsub.h"
@@ -32,6 +33,13 @@ constexpr bool kSdlHasOpenXrSupport = false;
 
 // Set with -DBOSON_TWITCH_CLIENT_ID=...; empty turns Twitch sign-in off.
 constexpr char kTwitchClientId[] = BOSON_TWITCH_CLIENT_ID;
+// Filled behind the overlay so OBS can key it out (Chroma Key filter,
+// key colour green).
+constexpr SDL_Color kBackgroundColor = {0, 255, 0, SDL_ALPHA_OPAQUE};
+// Keys: show a test alert, and show or hide the status bar.
+constexpr SDL_Keycode kTestAlertKey = SDLK_T;
+constexpr SDL_Keycode kToggleStatusKey = SDLK_H;
+
 // Where SDL_GetPrefPath() puts per-user files.
 constexpr char kPrefOrganization[] = "tv.kenley";
 constexpr char kPrefApplication[] = "Boson";
@@ -52,7 +60,8 @@ struct AppState {
   std::uint64_t frame_limit = 0;
   std::uint64_t frame_count = 0;
   // Null if fonts couldn't be loaded; the app then only logs.
-  std::unique_ptr<StatusBar> status_bar;
+  std::unique_ptr<Overlay> overlay;
+  AlertQueue alerts;
   // Null when Twitch sign-in is off.
   std::unique_ptr<boson::twitch::AuthWorker> twitch_auth;
   // Uses twitch_auth, so it is declared after it and destroyed first.
@@ -77,8 +86,8 @@ SDL_PropertiesID GetGpuDeviceProperties(AppState& state) {
 // Logs `text` and shows it on screen as the status line.
 void ShowStatus(AppState& state, const std::string& text) {
   SDL_Log("%s", text.c_str());
-  if (state.status_bar != nullptr) {
-    state.status_bar->SetStatus(text);
+  if (state.overlay != nullptr) {
+    state.overlay->SetStatus(text);
   }
 }
 
@@ -131,8 +140,11 @@ void HandleTwitchEvents(AppState& state) {
   for (const boson::twitch::EventSubEvent& event :
        state.twitch_events->TakeEvents()) {
     SDL_Log("Twitch EventSub: %s", event.text.c_str());
-    if (state.status_bar != nullptr) {
-      state.status_bar->SetDetail(event.text);
+    if (state.overlay != nullptr) {
+      state.overlay->SetDetail(event.text);
+    }
+    if (event.alert) {
+      state.alerts.Push(*event.alert);
     }
   }
   using Type = boson::twitch::AuthEvent::Type;
@@ -144,6 +156,11 @@ void HandleTwitchEvents(AppState& state) {
       SDL_Log("Couldn't open the browser: %s", SDL_GetError());
     }
   }
+}
+
+Alert TestAlert() {
+  return {"Test alert: Boson followed!",
+          "Press T for another, H to show or hide the status bar"};
 }
 
 }  // namespace
@@ -187,14 +204,19 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
   // The window is drawn with SDL's renderer, which picks its own backend, so
   // it doesn't ask for SDL_WINDOW_METAL or SDL_WINDOW_VULKAN. Add those once
   // the GPU device draws to the window.
-  if (!SDL_CreateWindowAndRenderer("Boson", 1280, 720, SDL_WINDOW_RESIZABLE,
-                                   &state->window, &state->renderer)) {
+  // High pixel density makes the renderer's output real pixels on Retina
+  // and scaled Windows displays; the overlay lays itself out for that size.
+  if (!SDL_CreateWindowAndRenderer(
+          "Boson", 1280, 720,
+          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &state->window,
+          &state->renderer)) {
     SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
     return SDL_APP_FAILURE;
   }
-  SDL_SetRenderLogicalPresentation(state->renderer, 1280, 720,
-                                   SDL_LOGICAL_PRESENTATION_LETTERBOX);
-  state->status_bar = StatusBar::Create(state->renderer);
+  state->overlay = Overlay::Create(state->renderer);
+  if (std::getenv(kTestAlertEnv) != nullptr) {
+    state->alerts.Push(TestAlert());
+  }
 
   StartTwitchSignIn(*state);
   return SDL_APP_CONTINUE;
@@ -208,6 +230,14 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
   if (event->type == SDL_EVENT_QUIT) {
     return SDL_APP_SUCCESS;
   }
+  AppState& state = *static_cast<AppState*>(appstate);
+  if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {
+    if (event->key.key == kTestAlertKey) {
+      state.alerts.Push(TestAlert());
+    } else if (event->key.key == kToggleStatusKey && state.overlay != nullptr) {
+      state.overlay->set_status_visible(!state.overlay->status_visible());
+    }
+  }
   return SDL_APP_CONTINUE;
 }
 
@@ -216,23 +246,12 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
   AppState& state = *static_cast<AppState*>(appstate);
   HandleTwitchEvents(state);
 
-  // Milliseconds to seconds.
-  const double now = static_cast<double>(SDL_GetTicks()) / 1000.0;
-  // Choose the color for this frame. The sine wave trick makes it fade
-  // between colors smoothly.
-  const float red = static_cast<float>(0.5 + 0.5 * SDL_sin(now));
-  const float green =
-      static_cast<float>(0.5 + 0.5 * SDL_sin(now + SDL_PI_D * 2 / 3));
-  const float blue =
-      static_cast<float>(0.5 + 0.5 * SDL_sin(now + SDL_PI_D * 4 / 3));
-  SDL_SetRenderDrawColorFloat(state.renderer, red, green, blue,
-                              SDL_ALPHA_OPAQUE_FLOAT);
-
-  // Clear the window to the draw color, draw the status bar on top and put
-  // it on the screen.
+  SDL_SetRenderDrawColor(state.renderer, kBackgroundColor.r, kBackgroundColor.g,
+                         kBackgroundColor.b, kBackgroundColor.a);
   SDL_RenderClear(state.renderer);
-  if (state.status_bar != nullptr) {
-    state.status_bar->Draw(state.renderer);
+  const Alert* alert = state.alerts.Update(AlertQueue::Clock::now());
+  if (state.overlay != nullptr) {
+    state.overlay->Draw(state.renderer, alert);
   }
   const bool last_frame =
       state.frame_limit != 0 && ++state.frame_count >= state.frame_limit;

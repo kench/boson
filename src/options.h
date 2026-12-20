@@ -11,6 +11,10 @@ inline constexpr char kQuitAfterFramesEnv[] = "BOSON_QUIT_AFTER_FRAMES";
 // in this environment variable. CI uses it to check what's drawn.
 inline constexpr char kScreenshotEnv[] = "BOSON_SCREENSHOT";
 
+// When set (to anything), the app shows a test alert at startup. CI uses it
+// so the screenshot includes an alert.
+inline constexpr char kTestAlertEnv[] = "BOSON_TEST_ALERT";
+
 // Parses a frame limit. Returns 0 (no limit) unless `value` is a non-empty
 // string of decimal digits that fits in 64 bits.
 std::uint64_t ParseFrameLimit(const char* value);

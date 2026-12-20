@@ -24,8 +24,8 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * Twitch authorization flow and WebSocket connection works
 * Milestone 2: the first alert on screen
     * ✅ Draw text in the window: a status bar with the Twitch sign-in code and the latest event
-    * Subscribe to follows, subscriptions, gift subs, cheers and raids (asks for the scopes they need)
-    * Queue alerts and show each one for a few seconds over a background colour OBS can key out
+    * ✅ Subscribe to follows, subscriptions, gift subs, cheers and raids (asks for the scopes they need)
+    * ✅ Queue alerts and show each one for a few seconds over a background colour OBS can key out
 
 # Install dependencies
 
@@ -60,6 +60,20 @@ Sign-in is off unless the build knows Boson's Twitch **Client ID** (`BOSON_TWITC
 On start, Boson opens Twitch's activation page and logs a code to check; approve it there. Tokens are kept in `twitch-tokens.json` in SDL's per-user folder for the app (`SDL_GetPrefPath("tv.kenley", "Boson")`), readable only by your account on macOS and Linux. Delete that file to sign out. This file is temporary until tokens move to the system keychain.
 
 Once signed in, Boson connects to [EventSub](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) over a WebSocket and logs when your channel goes live (`stream.online`) or its title or category changes (`channel.update`).
+
+# Using Boson in OBS
+
+Boson's window shows alerts over solid green (`#00FF00`). In OBS:
+
+1. Add a **Window Capture** (macOS: **macOS Screen Capture**, method Window) source for Boson.
+2. Right-click it, choose **Filters**, and add a **Chroma Key** effect filter with key colour **Green**.
+
+Keys in the Boson window:
+
+* **T** shows a test alert, to check the capture and keying.
+* **H** shows or hides the status bar at the bottom, so it stays out of the stream.
+
+Alerts show one at a time for 6 seconds each, in the order they arrived. Gifted subs show once, as the gift (not once per recipient).
 
 # Running tests
 

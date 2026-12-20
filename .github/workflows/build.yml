@@ -56,7 +56,7 @@ jobs:
       - name: Build
         run: 'cmake --build build'
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_SCREENSHOT=screenshot-linux.bmp timeout 60s build/boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-linux.bmp timeout 60s build/boson
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:
@@ -142,7 +142,7 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_SCREENSHOT=screenshot-macos.bmp gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-macos.bmp gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:
@@ -246,7 +246,7 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: 'BOSON_QUIT_AFTER_FRAMES=300 BOSON_SCREENSHOT=screenshot-windows.bmp timeout 60s build/Release/boson'
+        run: 'BOSON_QUIT_AFTER_FRAMES=300 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-windows.bmp timeout 60s build/Release/boson'
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:

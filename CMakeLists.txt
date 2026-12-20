@@ -58,8 +58,10 @@ set(BOSON_TWITCH_CLIENT_ID "" CACHE STRING
 # Code shared by the app and its tests. Keep SDL out of it so tests can link it
 # without a window.
 add_library(boson_core STATIC
+  src/alert-queue.cc
   src/options.cc
   src/resources.cc
+  src/screen-layout.cc
   src/twitch/auth.cc
   src/twitch/auth-worker.cc
   src/twitch/authenticator.cc
@@ -77,7 +79,7 @@ target_link_libraries(boson_core PUBLIC
 )
 boson_enable_coverage(boson_core)
 
-set(BOSON_SOURCES src/main.cc src/main-sdl.cc src/status-bar.cc)
+set(BOSON_SOURCES src/main.cc src/main-sdl.cc src/overlay.cc)
 
 # Fonts the app loads at run time (see src/resources.h for where it looks).
 set(BOSON_FONT_FILES
@@ -198,6 +200,11 @@ if(BUILD_TESTING)
   target_link_libraries(boson_options_test PRIVATE boson_core)
   boson_enable_coverage(boson_options_test)
   add_test(NAME boson_options COMMAND boson_options_test)
+
+  add_executable(boson_alerts_test test/alerts.cc)
+  target_link_libraries(boson_alerts_test PRIVATE boson_core)
+  boson_enable_coverage(boson_alerts_test)
+  add_test(NAME boson_alerts COMMAND boson_alerts_test)
 
   add_executable(boson_resources_test test/resources.cc)
   target_link_libraries(boson_resources_test PRIVATE boson_core)
