@@ -143,24 +143,39 @@ void Overlay::SetDetail(const std::string& text) {
 }
 
 void Overlay::Draw(SDL_Renderer* renderer, const Alert* alert) {
+  DrawAlert(renderer, alert);
+  DrawStatusBar(renderer);
+}
+
+void Overlay::DrawAlert(SDL_Renderer* renderer, const Alert* alert) {
+  const std::optional<ScreenLayout> layout = Layout(renderer);
+  if (!layout || alert == nullptr) {
+    return;
+  }
+  if (shown_alert_ != *alert) {
+    ShowAlert(*alert);
+  }
+  DrawCard(renderer, *layout);
+}
+
+void Overlay::DrawStatusBar(SDL_Renderer* renderer) {
+  const std::optional<ScreenLayout> layout = Layout(renderer);
+  if (layout && status_visible_) {
+    DrawBar(renderer, *layout);
+  }
+}
+
+std::optional<ScreenLayout> Overlay::Layout(SDL_Renderer* renderer) {
   int width = 0;
   int height = 0;
   if (!SDL_GetCurrentRenderOutputSize(renderer, &width, &height)) {
-    return;
+    return std::nullopt;
   }
   const ScreenLayout layout = ScreenLayout::Fit(width, height);
   if (layout.scale != scale_) {
     Rescale(layout);
   }
-  if (alert != nullptr) {
-    if (shown_alert_ != *alert) {
-      ShowAlert(*alert);
-    }
-    DrawAlert(renderer, layout);
-  }
-  if (status_visible_) {
-    DrawStatusBar(renderer, layout);
-  }
+  return layout;
 }
 
 void Overlay::Rescale(const ScreenLayout& layout) {
@@ -181,8 +196,8 @@ void Overlay::ShowAlert(const Alert& alert) {
   TTF_SetTextString(message_, alert.message.c_str(), alert.message.size());
 }
 
-void Overlay::DrawAlert(SDL_Renderer* renderer,
-                        const ScreenLayout& layout) const {
+void Overlay::DrawCard(SDL_Renderer* renderer,
+                       const ScreenLayout& layout) const {
   const bool has_message = !shown_alert_->message.empty();
   const float padding = layout.Size(kCardPadding);
   const float title_height = static_cast<float>(TextHeight(title_));
@@ -211,8 +226,8 @@ void Overlay::DrawAlert(SDL_Renderer* renderer,
   }
 }
 
-void Overlay::DrawStatusBar(SDL_Renderer* renderer,
-                            const ScreenLayout& layout) const {
+void Overlay::DrawBar(SDL_Renderer* renderer,
+                      const ScreenLayout& layout) const {
   SDL_BlendMode old_mode = SDL_BLENDMODE_NONE;
   SDL_GetRenderDrawBlendMode(renderer, &old_mode);
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
