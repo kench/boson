@@ -21,6 +21,9 @@
 #ifdef _WIN32
 #include "spout-sender.h"
 #endif
+#ifdef __APPLE__
+#include "syphon-sender.h"
+#endif
 #include "twitch/auth-worker.h"
 #include "twitch/eventsub-worker.h"
 #include "twitch/eventsub.h"
@@ -42,10 +45,11 @@ constexpr SDL_Color kBackgroundColor = {0, 255, 0, SDL_ALPHA_OPAQUE};
 // The vertical overlay's frame, in pixels: a common vertical canvas size.
 constexpr int kVerticalWidth = 1080;
 constexpr int kVerticalHeight = 1920;
-#ifdef _WIN32
-// What Spout receivers (such as OBS's Spout2 plugin) list this app as.
-constexpr char kSpoutSenderName[] = "Boson";
-constexpr char kVerticalSpoutSenderName[] = "Boson Vertical";
+#if defined(_WIN32) || defined(__APPLE__)
+// What Spout receivers (such as OBS's Spout2 plugin) and Syphon clients
+// (such as OBS's Syphon Client source) list this app's outputs as.
+constexpr char kSenderName[] = "Boson";
+constexpr char kVerticalSenderName[] = "Boson Vertical";
 #endif
 // Keys: show a test alert, and show or hide the status bar.
 constexpr SDL_Keycode kTestAlertKey = SDLK_T;
@@ -87,6 +91,15 @@ struct AppState {
   // Sends vertical_frame; null if Spout couldn't start.
   std::unique_ptr<SpoutSender> vertical_spout;
 #endif
+#ifdef __APPLE__
+  // Null if Syphon couldn't start. Each sender owns the frames it shares;
+  // with vertical_syphon, the vertical overlay draws into those instead of
+  // vertical_frame.
+  std::unique_ptr<SyphonSender> syphon;
+  std::unique_ptr<SyphonSender> vertical_syphon;
+#endif
+  // Not owned: the texture the vertical overlay was last drawn into.
+  SDL_Texture* vertical_drawn = nullptr;
   // Null when Twitch sign-in is off.
   std::unique_ptr<boson::twitch::AuthWorker> twitch_auth;
   // Uses twitch_auth, so it is declared after it and destroyed first.
@@ -151,6 +164,18 @@ void StartTwitchSignIn(AppState& state) {
 // Draws `alert` with `overlay` into `*frame`, a `width` x `height` render
 // target that's transparent around the card, (re)creating it at that size
 // first. Returns false if the texture couldn't be made.
+// Draws `alert` with `overlay` into `target`, a render target, clearing it to
+// transparent first.
+void DrawAlertInto(SDL_Renderer* renderer, Overlay& overlay, const Alert* alert,
+                   SDL_Texture* target) {
+  SDL_SetRenderTarget(renderer, target);
+  SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_TRANSPARENT);
+  SDL_RenderClear(renderer);
+  overlay.DrawAlert(renderer, alert);
+  // Also hands the drawing to the GPU (SDL's Metal renderer commits here).
+  SDL_SetRenderTarget(renderer, nullptr);
+}
+
 bool DrawAlertFrame(SDL_Renderer* renderer, Overlay& overlay,
                     const Alert* alert, int width, int height,
                     SDL_Texture** frame) {
@@ -165,13 +190,37 @@ bool DrawAlertFrame(SDL_Renderer* renderer, Overlay& overlay,
     }
     SDL_SetTextureBlendMode(*frame, SDL_BLENDMODE_BLEND);
   }
-  SDL_SetRenderTarget(renderer, *frame);
-  SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_TRANSPARENT);
-  SDL_RenderClear(renderer);
-  overlay.DrawAlert(renderer, alert);
-  SDL_SetRenderTarget(renderer, nullptr);
+  DrawAlertInto(renderer, overlay, alert, *frame);
   return true;
 }
+
+#ifdef __APPLE__
+// Draws `alert` with `overlay` into the next frame of `syphon` and publishes.
+// Returns the texture drawn into, or null if there was none.
+SDL_Texture* SendSyphonFrame(SDL_Renderer* renderer, SyphonSender& syphon,
+                             Overlay& overlay, const Alert* alert, int width,
+                             int height) {
+  SDL_Texture* frame = syphon.NextFrame(width, height);
+  if (frame == nullptr) {
+    return nullptr;
+  }
+  DrawAlertInto(renderer, overlay, alert, frame);
+  syphon.Send();
+  return frame;
+}
+
+// Shares the main overlay's alert over Syphon, at the window's size.
+void SendMainSyphonFrame(AppState& state, const Alert* alert) {
+  int width = 0;
+  int height = 0;
+  if (state.syphon == nullptr || state.overlay == nullptr ||
+      !SDL_GetCurrentRenderOutputSize(state.renderer, &width, &height)) {
+    return;
+  }
+  SendSyphonFrame(state.renderer, *state.syphon, *state.overlay, alert, width,
+                  height);
+}
+#endif
 
 #ifdef _WIN32
 // Draws `alert` into state.spout_frame at the window's size and sends it
@@ -191,11 +240,22 @@ SDL_Texture* SendSpoutFrame(AppState& state, const Alert* alert) {
 
 // Draws `alert` into the vertical frame, and sends it over Spout on Windows.
 void DrawVerticalFrame(AppState& state, const Alert* alert) {
-  if (state.vertical_overlay == nullptr ||
-      !DrawAlertFrame(state.renderer, *state.vertical_overlay, alert,
+  if (state.vertical_overlay == nullptr) {
+    return;
+  }
+#ifdef __APPLE__
+  if (state.vertical_syphon != nullptr) {
+    state.vertical_drawn = SendSyphonFrame(
+        state.renderer, *state.vertical_syphon, *state.vertical_overlay, alert,
+        kVerticalWidth, kVerticalHeight);
+    return;
+  }
+#endif
+  if (!DrawAlertFrame(state.renderer, *state.vertical_overlay, alert,
                       kVerticalWidth, kVerticalHeight, &state.vertical_frame)) {
     return;
   }
+  state.vertical_drawn = state.vertical_frame;
 #ifdef _WIN32
   if (state.vertical_spout != nullptr) {
     state.vertical_spout->Send(state.vertical_frame);
@@ -320,6 +380,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int /*argc*/, char* /*argv*/[]) {
   // Spout shares Direct3D 11 textures.
   SDL_SetHint(SDL_HINT_RENDER_DRIVER, SpoutSender::kRenderDrivers);
 #endif
+#ifdef __APPLE__
+  // Syphon shares Metal textures.
+  SDL_SetHint(SDL_HINT_RENDER_DRIVER, SyphonSender::kRenderDrivers);
+#endif
   if (!SDL_CreateWindowAndRenderer(
           "Boson", 1280, 720,
           SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &state->window,
@@ -327,10 +391,20 @@ SDL_AppResult SDL_AppInit(void** appstate, int /*argc*/, char* /*argv*/[]) {
     SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
     return SDL_APP_FAILURE;
   }
+  // Paced by the display: an overlay has no use for more frames, and the
+  // Syphon sender relies on it (see SyphonSender::Send).
+  if (!SDL_SetRenderVSync(state->renderer, 1)) {
+    SDL_Log("Couldn't turn on vsync: %s", SDL_GetError());
+  }
   state->overlay = Overlay::Create(state->renderer, kLandscapeLayout);
 #ifdef _WIN32
   if (state->overlay != nullptr) {
-    state->spout = SpoutSender::Create(state->renderer, kSpoutSenderName);
+    state->spout = SpoutSender::Create(state->renderer, kSenderName);
+  }
+#endif
+#ifdef __APPLE__
+  if (state->overlay != nullptr) {
+    state->syphon = SyphonSender::Create(state->renderer, kSenderName);
   }
 #endif
   if (std::getenv(kVerticalEnv) != nullptr) {
@@ -338,7 +412,13 @@ SDL_AppResult SDL_AppInit(void** appstate, int /*argc*/, char* /*argv*/[]) {
 #ifdef _WIN32
     if (state->vertical_overlay != nullptr) {
       state->vertical_spout =
-          SpoutSender::Create(state->renderer, kVerticalSpoutSenderName);
+          SpoutSender::Create(state->renderer, kVerticalSenderName);
+    }
+#endif
+#ifdef __APPLE__
+    if (state->vertical_overlay != nullptr) {
+      state->vertical_syphon =
+          SyphonSender::Create(state->renderer, kVerticalSenderName);
     }
 #endif
   }
@@ -375,15 +455,18 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
   HandleTwitchEvents(state);
 
   const Alert* alert = state.alerts.Update(AlertQueue::Clock::now());
-  // Off screen first: drawing it changes the render target.
+  // Off screen first: drawing them changes the render target.
   DrawVerticalFrame(state, alert);
+#ifdef __APPLE__
+  SendMainSyphonFrame(state, alert);
+#endif
   DrawFrame(state, alert);
   const bool last_frame =
       state.frame_limit != 0 && ++state.frame_count >= state.frame_limit;
   if (last_frame) {
     SaveScreenshot(state.renderer, nullptr, kScreenshotEnv);
-    if (state.vertical_frame != nullptr) {
-      SaveScreenshot(state.renderer, state.vertical_frame,
+    if (state.vertical_drawn != nullptr) {
+      SaveScreenshot(state.renderer, state.vertical_drawn,
                      kVerticalScreenshotEnv);
     }
   }
@@ -405,6 +488,11 @@ void SDL_AppQuit(void* appstate, SDL_AppResult /*result*/) {
   // Before SDL destroys the renderer, whose device Spout shares.
   state->vertical_spout.reset();
   state->spout.reset();
+#endif
+#ifdef __APPLE__
+  // Before SDL destroys the renderer, which owns their frames' textures.
+  state->vertical_syphon.reset();
+  state->syphon.reset();
 #endif
   // Stops the Twitch threads; may wait for one HTTP request to finish.
   state->twitch_events.reset();

@@ -6,6 +6,11 @@ if (APPLE)
 endif()
 
 project(Boson VERSION 0.0.1 LANGUAGES CXX)
+if (APPLE)
+  # The Syphon sender is Objective-C++ (src/syphon-sender.mm). It takes the
+  # C++ standard from CMAKE_CXX_STANDARD.
+  enable_language(OBJCXX)
+endif()
 
 # Google C++ style targets C++20 (see CONTRIBUTING.md). Without this, MSVC
 # builds as C++14 while GCC and Clang default to C++17.
@@ -178,6 +183,36 @@ if (APPLE)
   target_link_libraries(Boson PRIVATE ${SDL3_TTF_FRAMEWORK})
   target_include_directories(Boson SYSTEM PRIVATE ${SDL3_TTF_FRAMEWORK}/Headers)
 
+  # Syphon has no binary release for Apple silicon, so it's built from
+  # source and installed to ~/Library/Frameworks (CI does this; see
+  # CONTRIBUTING.md), then bundled like SDL3.
+  find_library(SYPHON_FRAMEWORK
+    NAMES Syphon
+    PATHS "~/Library/Frameworks"
+    NO_DEFAULT_PATH
+  )
+  if(NOT SYPHON_FRAMEWORK)
+    message(FATAL_ERROR "Syphon.framework could not be found!")
+  endif()
+  message(STATUS "Using SYPHON_FRAMEWORK at: ${SYPHON_FRAMEWORK}")
+  set_source_files_properties("${SYPHON_FRAMEWORK}" PROPERTIES
+    MACOSX_PACKAGE_LOCATION Frameworks
+  )
+  # Objective-C objects in C++ structs need automatic reference counting.
+  set_source_files_properties(src/syphon-sender.mm PROPERTIES
+    COMPILE_OPTIONS "-fobjc-arc"
+  )
+  set(BOSON_SYPHON_LIBRARIES ${SYPHON_FRAMEWORK} "-framework Metal"
+    "-framework QuartzCore" "-framework CoreVideo" "-framework IOSurface"
+    "-framework Foundation")
+  # Syphon's BSD licence asks for its notice to ship with binaries.
+  set_source_files_properties(resources/macos/syphon/LICENSE.txt PROPERTIES
+    MACOSX_PACKAGE_LOCATION Resources/licenses/syphon
+  )
+  target_sources(Boson PRIVATE src/syphon-sender.mm "${SYPHON_FRAMEWORK}"
+    resources/macos/syphon/LICENSE.txt)
+  target_link_libraries(Boson PRIVATE ${BOSON_SYPHON_LIBRARIES})
+
   set_target_properties(Boson PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "@executable_path/../Frameworks"
@@ -240,6 +275,27 @@ if(BUILD_TESTING)
     target_link_libraries(boson_spout_test PRIVATE SDL3::SDL3 Spout2::SpoutDX)
     add_test(NAME boson_spout COMMAND boson_spout_test)
     set_tests_properties(boson_spout PROPERTIES TIMEOUT 60)
+  endif()
+
+  if(APPLE)
+    # Publishes a frame over Syphon and receives it back with a Syphon
+    # client. It loads SDL3 and Syphon from the app bundle's Frameworks.
+    add_executable(boson_syphon_test test/syphon.mm src/syphon-sender.mm)
+    set_source_files_properties(test/syphon.mm PROPERTIES
+      COMPILE_OPTIONS "-fobjc-arc"
+    )
+    target_include_directories(boson_syphon_test PRIVATE src)
+    target_include_directories(boson_syphon_test PRIVATE
+      ${SDL3_FRAMEWORK}/Headers)
+    target_link_libraries(boson_syphon_test PRIVATE ${SDL3_FRAMEWORK}
+      ${BOSON_SYPHON_LIBRARIES})
+    set_target_properties(boson_syphon_test PROPERTIES
+      BUILD_WITH_INSTALL_RPATH TRUE
+      INSTALL_RPATH "@executable_path/Boson.app/Contents/Frameworks"
+    )
+    add_dependencies(boson_syphon_test Boson)
+    add_test(NAME boson_syphon COMMAND boson_syphon_test)
+    set_tests_properties(boson_syphon PROPERTIES TIMEOUT 60)
   endif()
 
   # Against the Twitch CLI's mock EventSub server; skipped (exit 77) unless

@@ -30,7 +30,8 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * ✅ Share alerts with OBS over Spout2, with a transparent background instead of chroma keying
 * Milestone 4: vertical streams
     * Draw a 9:16 overlay alongside the 16:9 one, with the same alerts; shared over Spout2 as **Boson Vertical** on Windows (`BOSON_VERTICAL=1`)
-    * A second window to capture it on macOS and Linux, and a setting to turn it on
+    * ✅ Share both overlays over Syphon on macOS (**Boson** and **Boson Vertical**)
+    * A second window to capture it on Linux, and a setting to turn it on
 * Backlog
     * Weather forecast
         * Show the forecast for a chosen location on the overlay: current conditions and the next few hours or days
@@ -94,9 +95,15 @@ Keys in the Boson window:
 
 On Windows, Boson also shares its alerts over [Spout2](https://spout.zeal.co/) as a sender named **Boson**, with a transparent background, so OBS needs no Chroma Key filter and the card's edges stay exact. Install the [OBS Spout2 plugin](https://github.com/Off-World-Live/obs-spout2-plugin), add a **Spout2 Capture** source and pick **Boson**. The Spout frame is the size of Boson's window in pixels (1280×720 by default), and holds only the alert: the status bar stays in the window.
 
-## Vertical streams (Windows, for now)
+## macOS: Syphon instead of chroma keying
 
-Set `BOSON_VERTICAL=1` to also draw a 9:16 version of the overlay for vertical streams (such as a second, vertical canvas in OBS). It's shared over Spout2 as **Boson Vertical**, 1080×1920 with a transparent background, and shows the same alerts at the same time as the main overlay. The card sits in the upper part of the frame, clear of the buttons and captions vertical players draw over the lower part. On macOS and Linux it isn't shown anywhere yet (a second window for capturing it is planned); `BOSON_VERTICAL_SCREENSHOT=<file>.bmp`, with a frame limit, saves its last frame.
+On macOS, Boson shares its alerts over [Syphon](https://syphon.github.io/) as a server named **Boson**, with a transparent background, like Spout2 on Windows. In OBS, add a **Syphon Client** source (built into OBS on macOS) and pick **Boson**; turn on **Allow Transparency** in its properties. The frame is the size of Boson's window in pixels and holds only the alert. With `BOSON_VERTICAL=1`, the vertical overlay is shared too, as **Boson Vertical**. Frames reach OBS one frame (about 17 ms) after they're drawn, so the GPU has finished them.
+
+To build on macOS, Syphon.framework has to be in `~/Library/Frameworks`. It has no binary release for Apple silicon, so build it from [source](https://github.com/Syphon/Syphon-Framework) with `xcodebuild -target Syphon -configuration Release ARCHS=arm64` (CI's `Build Syphon from source` step pins the commit) and copy `Syphon.framework` there.
+
+## Vertical streams (Windows and macOS, for now)
+
+Set `BOSON_VERTICAL=1` to also draw a 9:16 version of the overlay for vertical streams (such as a second, vertical canvas in OBS). It's shared over Spout2 as **Boson Vertical**, 1080×1920 with a transparent background, and shows the same alerts at the same time as the main overlay. The card sits in the upper part of the frame, clear of the buttons and captions vertical players draw over the lower part. On macOS it's shared over Syphon instead (see below). On Linux it isn't shown anywhere yet (a second window for capturing it is planned); `BOSON_VERTICAL_SCREENSHOT=<file>.bmp`, with a frame limit, saves its last frame.
 
 Alerts show one at a time for 6 seconds each, in the order they arrived. Gifted subs show once, as the gift (not once per recipient).
 
@@ -137,3 +144,5 @@ finch run --volume $PWD:/data --workdir /data \
 The placeholder [application icon](https://icons.getbootstrap.com/icons/broadcast-pin/) is from Bootstrap under the MIT License.
 
 [Source Sans 3](https://github.com/adobe-fonts/source-sans) is © Adobe, under the SIL Open Font License 1.1 ([`resources/shared/fonts/source-sans/LICENSE.md`](resources/shared/fonts/source-sans/LICENSE.md)). It ships unmodified.
+
+[Syphon](https://github.com/Syphon/Syphon-Framework) is © bangnoise (Tom Butterworth) and vade (Anton Marini), under a BSD licence ([`resources/macos/syphon/LICENSE.txt`](resources/macos/syphon/LICENSE.txt)), bundled in the macOS app with its licence.

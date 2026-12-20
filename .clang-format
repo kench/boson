@@ -1,3 +1,7 @@
 ---
 Language: Cpp
 BasedOnStyle: Google
+---
+# Objective-C++ (.mm), for the macOS-only code.
+Language: ObjC
+BasedOnStyle: Google
