@@ -15,6 +15,26 @@ pip install clang-format==23.1.8
 clang-format -i src/*.cc src/*.h test/*.cc
 ```
 
+CI also checks:
+
+- **Warnings:** `-Wall -Wextra -Wpedantic` (GCC, Clang) or `/W4` (MSVC) are
+  errors in CI's builds (`BOSON_WARNINGS_AS_ERRORS`); local builds only warn.
+- **clang-tidy 23.1.7** with the repository's `.clang-tidy`: Google naming
+  (`readability-identifier-naming`), `google-*`, `bugprone-*`, `modernize-*`
+  and `performance-*`, minus the checks it lists as left out. Any finding
+  fails the Linux job. To run it locally, configure with a preset (they
+  write `build/compile_commands.json`), build, then:
+
+  ```
+  pip install clang-tidy==23.1.7
+  clang-tidy -p build src/*.cc src/twitch/*.cc test/*.cc
+  ```
+
+  To silence a finding that's wrong, prefer fixing the code; otherwise use
+  `// NOLINT(check-name)` with a reason.
+- **Header guards:** `tools/check-header-guards.py` checks that each header's
+  guard matches its path (see below).
+
 ### Project rules on top of the guide
 
 - **File names** use dashes (`main-sdl.cc`), which the guide allows as a

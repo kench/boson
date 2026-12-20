@@ -40,7 +40,8 @@ bool Authenticator::SignIn() {
         if (ValidateOnce() != ValidateResult::kValid) {
           break;
         }
-        if (MissingScopes(options_.scopes, token_info_->scopes).empty()) {
+        if (token_info_ &&
+            MissingScopes(options_.scopes, token_info_->scopes).empty()) {
           Report(AuthEvent::Type::kSignedIn);
           return true;
         }

@@ -39,7 +39,8 @@ bool IsUnreserved(unsigned char c) {
 void AppendEncoded(std::string_view value, std::string* out) {
   constexpr char kHex[] = "0123456789ABCDEF";
   for (const char ch : value) {
-    const auto c = static_cast<unsigned char>(ch);
+    // Held as unsigned int so the shifts and masks below stay unsigned.
+    const unsigned int c = static_cast<unsigned char>(ch);
     if (IsUnreserved(c)) {
       out->push_back(ch);
     } else {
@@ -173,8 +174,7 @@ std::vector<std::string> MissingScopes(
     const std::string_view scope = required.substr(0, space);
     required.remove_prefix(space == std::string_view::npos ? required.size()
                                                            : space + 1);
-    if (!scope.empty() &&
-        std::find(granted.begin(), granted.end(), scope) == granted.end()) {
+    if (!scope.empty() && std::ranges::find(granted, scope) == granted.end()) {
       missing.emplace_back(scope);
     }
   }

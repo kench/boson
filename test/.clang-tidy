@@ -1,0 +1,4 @@
+# Tests assert() an optional before using it, which clang-tidy doesn't
+# follow, so unchecked optional access isn't checked here.
+InheritParentConfig: true
+Checks: -bugprone-unchecked-optional-access

@@ -80,10 +80,10 @@ std::optional<Credentials> AuthWorker::credentials() const {
 
 void AuthWorker::SetCredentials(const Authenticator& authenticator) {
   std::optional<Credentials> credentials;
-  if (authenticator.signed_in()) {
-    credentials = Credentials{authenticator.access_token(),
-                              authenticator.token_info()->user_id,
-                              authenticator.token_info()->login};
+  const std::optional<TokenInfo>& info = authenticator.token_info();
+  if (authenticator.signed_in() && info) {
+    credentials =
+        Credentials{authenticator.access_token(), info->user_id, info->login};
   }
   std::lock_guard<std::mutex> lock(mutex_);
   credentials_ = std::move(credentials);

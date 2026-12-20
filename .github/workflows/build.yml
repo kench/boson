@@ -24,6 +24,8 @@ jobs:
           echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
       - name: Check formatting
         run: git ls-files '*.cc' '*.h' | xargs clang-format --dry-run -Werror
+      - name: Check header guards
+        run: python3 tools/check-header-guards.py
   build-linux:
     runs-on: ubuntu-26.04
     steps:
@@ -55,6 +57,18 @@ jobs:
         run: cmake --preset=ci-linux
       - name: Build
         run: 'cmake --build build'
+      - name: Install clang-tidy
+        # Keep in sync with CONTRIBUTING.md.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-tidy"
+          "$RUNNER_TEMP/clang-tidy/bin/pip" install clang-tidy==23.1.7
+          echo "$RUNNER_TEMP/clang-tidy/bin" >> "$GITHUB_PATH"
+      - name: Run clang-tidy
+        # After the build, so generated headers exist. Every source but the
+        # Windows-only Spout files, with .clang-tidy's checks as errors.
+        run: |
+          git ls-files 'src/*.cc' 'test/*.cc' | grep -v spout \
+            | xargs -P "$(nproc)" -n 1 clang-tidy -p build --quiet
       - name: Execute
         run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-linux.bmp timeout 60s build/boson
       - name: Upload screenshot
