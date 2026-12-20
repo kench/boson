@@ -56,7 +56,7 @@ jobs:
       - name: Build
         run: 'cmake --build build'
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-linux.bmp timeout 60s build/boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-linux.bmp timeout 60s build/boson
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:
@@ -142,7 +142,7 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-macos.bmp gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-macos.bmp gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:
@@ -191,7 +191,7 @@ jobs:
       - name: Build
         run: 'cmake --build build'
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 timeout 60s build/boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 timeout 60s build/boson
   build-flatpak:
     runs-on: ubuntu-26.04
     steps:
@@ -208,7 +208,7 @@ jobs:
           cp resources/linux/boson.desktop build/files/share/applications/tv.kenley.boson.Boson.desktop
           flatpak-builder --force-clean --user --install-deps-from=flathub --repo=repo --install build resources/linux/tv.kenley.boson.Boson.yml --disable-rofiles-fuse
       - name: Execute
-        run: 'timeout 60s flatpak run --env=SDL_VIDEO_DRIVER=dummy --env=BOSON_QUIT_AFTER_FRAMES=300 tv.kenley.boson.Boson'
+        run: 'timeout 60s flatpak run --env=SDL_VIDEO_DRIVER=dummy --env=BOSON_QUIT_AFTER_FRAMES=300 --env=BOSON_NO_TWITCH=1 tv.kenley.boson.Boson'
       - name: Build single-file bundle
         run: 'flatpak build-bundle repo boson.flatpak tv.kenley.boson.Boson --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo'
       - name: Upload Flatpak
@@ -246,7 +246,7 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: 'BOSON_QUIT_AFTER_FRAMES=300 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-windows.bmp timeout 60s build/Release/boson'
+        run: 'BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-windows.bmp timeout 60s build/Release/boson'
       - name: Upload screenshot
         uses: actions/upload-artifact@v7
         with:

@@ -52,7 +52,9 @@ endfunction()
 # Linux .desktop file and Flatpak manifest spell it out too.
 set(BOSON_APP_ID "tv.kenley.boson.Boson")
 
-set(BOSON_TWITCH_CLIENT_ID "" CACHE STRING
+# Boson's own Twitch application. It's a public client (no secret), so the ID
+# isn't confidential; every build, CI's included, can sign in.
+set(BOSON_TWITCH_CLIENT_ID "qr8nqqncm1tslw2zjab53wxva6fpvs" CACHE STRING
   "Client ID of Boson's Twitch application (a public client). Empty turns Twitch sign-in off.")
 
 # Code shared by the app and its tests. Keep SDL out of it so tests can link it
@@ -187,7 +189,7 @@ if(BUILD_TESTING)
   # The app runs until quit, so the test sets a frame limit to make it exit.
   add_test(NAME boson COMMAND ${BOSON_APP_TARGET})
   set_tests_properties(boson PROPERTIES
-    ENVIRONMENT "BOSON_QUIT_AFTER_FRAMES=60"
+    ENVIRONMENT "BOSON_QUIT_AFTER_FRAMES=60;BOSON_NO_TWITCH=1"
     TIMEOUT 60
   )
 

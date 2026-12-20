@@ -15,6 +15,11 @@ inline constexpr char kScreenshotEnv[] = "BOSON_SCREENSHOT";
 // so the screenshot includes an alert.
 inline constexpr char kTestAlertEnv[] = "BOSON_TEST_ALERT";
 
+// When set (to anything), the app doesn't sign in to Twitch, even if it was
+// built with a client ID. CI's runs of the app use it, so they never start a
+// sign-in or open a browser.
+inline constexpr char kNoTwitchEnv[] = "BOSON_NO_TWITCH";
+
 // Parses a frame limit. Returns 0 (no limit) unless `value` is a non-empty
 // string of decimal digits that fits in 64 bits.
 std::uint64_t ParseFrameLimit(const char* value);
