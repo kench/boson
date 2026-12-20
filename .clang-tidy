@@ -4,7 +4,7 @@
 # that allocation could throw), and modernizations the style guide doesn't
 # ask for (designated initializers, scoped_lock for one mutex, returning
 # string_view, trailing return types, nodiscard everywhere, std::array for
-# every array).
+# every array, a one-byte base type for every enum).
 Checks: >
   -*,
   bugprone-*,
@@ -22,10 +22,11 @@ Checks: >
   -modernize-use-nodiscard,
   -modernize-use-scoped-lock,
   -modernize-use-string-view,
-  -modernize-use-trailing-return-type
+  -modernize-use-trailing-return-type,
+  -performance-enum-size
 WarningsAsErrors: '*'
 # Boson's own headers; dependencies' are system headers and never checked.
-HeaderFilterRegex: '/(src|test)/'
+HeaderFilterRegex: '(^|/)(src|test)/'
 CheckOptions:
   # `byte >> 4` and `byte & 0x0F` are fine: the literal is positive.
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
@@ -63,3 +64,6 @@ CheckOptions:
   readability-identifier-naming.PrivateMemberSuffix: _
   readability-identifier-naming.ProtectedMemberSuffix: _
   readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  # Header guards end in _ (BOSON_SRC_OPTIONS_H_); tools/check-header-guards.py
+  # checks them.
+  readability-identifier-naming.MacroDefinitionIgnoredRegexp: '^BOSON_[A-Z0-9_]+_H_$'
