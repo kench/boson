@@ -242,6 +242,19 @@ if(BUILD_TESTING)
     set_tests_properties(boson_spout PROPERTIES TIMEOUT 60)
   endif()
 
+  # Against the Twitch CLI's mock EventSub server; skipped (exit 77) unless
+  # BOSON_TWITCH_CLI is set. CI's Linux job runs it with the server started.
+  add_executable(boson_eventsub_twitch_cli_test test/eventsub-twitch-cli.cc)
+  target_link_libraries(boson_eventsub_twitch_cli_test PRIVATE boson_core)
+  boson_enable_coverage(boson_eventsub_twitch_cli_test)
+  add_test(NAME boson_eventsub_twitch_cli
+    COMMAND boson_eventsub_twitch_cli_test)
+  set_tests_properties(boson_eventsub_twitch_cli PROPERTIES
+    LABELS twitch-cli
+    SKIP_RETURN_CODE 77
+    TIMEOUT 180
+  )
+
   add_executable(boson_resources_test test/resources.cc)
   target_link_libraries(boson_resources_test PRIVATE boson_core)
   boson_enable_coverage(boson_resources_test)

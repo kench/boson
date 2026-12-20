@@ -102,11 +102,10 @@ std::string SubscriptionRequestBody(const SubscriptionType& type,
   return body.dump();
 }
 
-std::vector<std::string> SubscribeToChannel(HttpClient& http,
-                                            const std::string& client_id,
-                                            const std::string& access_token,
-                                            const std::string& user_id,
-                                            const std::string& session_id) {
+std::vector<std::string> SubscribeToChannel(
+    HttpClient& http, const std::string& client_id,
+    const std::string& access_token, const std::string& user_id,
+    const std::string& session_id, const std::string& subscriptions_url) {
   const HttpHeaders headers = {
       {"Authorization", "Bearer " + access_token},
       {"Client-Id", client_id},
@@ -115,7 +114,7 @@ std::vector<std::string> SubscribeToChannel(HttpClient& http,
   std::vector<std::string> problems;
   for (const SubscriptionType& type : kChannelSubscriptions) {
     const HttpResponse response =
-        http.Post(kEventSubSubscriptionsUrl,
+        http.Post(subscriptions_url,
                   SubscriptionRequestBody(type, user_id, session_id), headers);
     // 202 Accepted; 409 Conflict means it already exists.
     if (response.status == 202 || response.status == 409) {

@@ -83,6 +83,25 @@ jobs:
           ctest -T Test --output-on-failure
       - name: Generate Cobertura report
         run: 'gcovr --cobertura build/coverage.xml --exclude build/vcpkg_installed'
+      - name: Test EventSub against the Twitch CLI's mock server
+        # https://dev.twitch.tv/docs/cli/websocket-event-command/ -- Twitch's own
+        # mock EventSub WebSocket server: subscriptions, every event type Boson
+        # uses, and the session_reconnect handoff. Before the coverage report,
+        # so the worker's socket code counts.
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o twitch-cli.tar.gz https://github.com/twitchdev/twitch-cli/releases/download/v1.1.24/twitch-cli_1.1.24_Linux_x86_64.tar.gz
+          echo "9cae4e9cd52e66fb4dda6b633b3276a4450a28a83dea7a4651a42a67372eed8f  twitch-cli.tar.gz" | sha256sum -c -
+          tar -xzf twitch-cli.tar.gz
+          export BOSON_TWITCH_CLI="$RUNNER_TEMP/twitch-cli_1.1.24_Linux_x86_64/twitch"
+          trap 'echo "--- Twitch CLI server log"; cat "$RUNNER_TEMP/twitch-cli-server.log"' EXIT
+          "$BOSON_TWITCH_CLI" event websocket start-server -S < /dev/null > twitch-cli-server.log 2>&1 &
+          for _ in $(seq 30); do
+            curl -s -o /dev/null http://127.0.0.1:8080/eventsub/subscriptions && break
+            sleep 1
+          done
+          cd "$GITHUB_WORKSPACE"
+          ctest --test-dir build -L twitch-cli --output-on-failure
       - name: Code coverage report
         uses: irongut/CodeCoverageSummary@51cc3a756ddcd398d447c044c02cb6aa83fdae95 # v1.3.0
         with:

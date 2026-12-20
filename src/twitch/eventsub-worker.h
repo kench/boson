@@ -14,6 +14,7 @@
 
 #include "alert.h"
 #include "twitch/auth-worker.h"
+#include "twitch/eventsub.h"
 
 namespace ix {
 class WebSocket;
@@ -36,6 +37,13 @@ struct EventSubEvent {
   std::optional<Alert> alert;
 };
 
+// Where EventSubWorker connects. Twitch's by default; tests point it at the
+// Twitch CLI's mock server.
+struct EventSubWorkerOptions {
+  std::string url = kEventSubUrl;
+  std::string subscriptions_url = kEventSubSubscriptionsUrl;
+};
+
 // Keeps an EventSub WebSocket connection to Twitch open on a background
 // thread, subscribed to the signed-in user's channel, and queues what
 // happens for the main thread. Follows Twitch's reconnect messages and
@@ -45,7 +53,8 @@ class EventSubWorker {
   using CredentialsFunction = std::function<std::optional<Credentials>()>;
 
   // `credentials` is called from the worker thread whenever it subscribes.
-  EventSubWorker(std::string client_id, CredentialsFunction credentials);
+  EventSubWorker(std::string client_id, CredentialsFunction credentials,
+                 EventSubWorkerOptions options = {});
   ~EventSubWorker();  // Closes the connection and stops the thread.
 
   EventSubWorker(const EventSubWorker&) = delete;
@@ -75,6 +84,7 @@ class EventSubWorker {
 
   std::string client_id_;
   CredentialsFunction credentials_;
+  EventSubWorkerOptions options_;
 
   std::mutex mutex_;
   std::condition_variable wake_;
