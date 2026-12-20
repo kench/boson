@@ -94,6 +94,7 @@ add_library(boson_core STATIC
   src/options.cc
   src/resources.cc
   src/screen-layout.cc
+  src/settings.cc
   src/twitch/auth.cc
   src/twitch/auth-worker.cc
   src/twitch/authenticator.cc
@@ -262,6 +263,11 @@ if(BUILD_TESTING)
   target_link_libraries(boson_options_test PRIVATE boson_core)
   boson_enable_coverage(boson_options_test)
   add_test(NAME boson_options COMMAND boson_options_test)
+
+  add_executable(boson_settings_test test/settings.cc)
+  target_link_libraries(boson_settings_test PRIVATE boson_core)
+  boson_enable_coverage(boson_settings_test)
+  add_test(NAME boson_settings COMMAND boson_settings_test)
 
   add_executable(boson_alerts_test test/alerts.cc)
   target_link_libraries(boson_alerts_test PRIVATE boson_core)

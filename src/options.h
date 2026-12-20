@@ -15,8 +15,8 @@ inline constexpr char kScreenshotEnv[] = "BOSON_SCREENSHOT";
 // so the screenshot includes an alert.
 inline constexpr char kTestAlertEnv[] = "BOSON_TEST_ALERT";
 
-// When set (to anything), the app also draws a vertical (9:16) overlay off
-// screen each frame, sent over Spout on Windows, for vertical streams.
+// When set (to anything), the app also draws the vertical (9:16) overlay,
+// as if Settings::vertical were on. CI uses it.
 inline constexpr char kVerticalEnv[] = "BOSON_VERTICAL";
 
 // With a frame limit and kVerticalEnv, the app saves the last vertical frame

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
@@ -18,6 +19,7 @@
 #include "alert-queue.h"
 #include "options.h"
 #include "overlay.h"
+#include "settings.h"
 #ifdef _WIN32
 #include "spout-sender.h"
 #endif
@@ -45,6 +47,16 @@ constexpr SDL_Color kBackgroundColor = {0, 255, 0, SDL_ALPHA_OPAQUE};
 // The vertical overlay's frame, in pixels: a common vertical canvas size.
 constexpr int kVerticalWidth = 1080;
 constexpr int kVerticalHeight = 1920;
+// Linux has no Spout or Syphon, so the vertical overlay gets a window of its
+// own instead, over the key colour, for OBS's window capture. Its starting
+// size on screen; it's resizable, and drawn at real pixels.
+#if defined(_WIN32) || defined(__APPLE__)
+constexpr bool kVerticalWindow = false;
+#else
+constexpr bool kVerticalWindow = true;
+#endif
+constexpr int kVerticalWindowWidth = 540;
+constexpr int kVerticalWindowHeight = 960;
 #if defined(_WIN32) || defined(__APPLE__)
 // What Spout receivers (such as OBS's Spout2 plugin) and Syphon clients
 // (such as OBS's Syphon Client source) list this app's outputs as.
@@ -98,6 +110,10 @@ struct AppState {
   std::unique_ptr<SyphonSender> syphon;
   std::unique_ptr<SyphonSender> vertical_syphon;
 #endif
+  // With kVerticalWindow, the vertical overlay's window, which it draws into
+  // instead of vertical_frame. Null once closed.
+  SDL_Window* vertical_window = nullptr;
+  SDL_Renderer* vertical_renderer = nullptr;
   // Not owned: the texture the vertical overlay was last drawn into.
   SDL_Texture* vertical_drawn = nullptr;
   // Null when Twitch sign-in is off.
@@ -129,6 +145,42 @@ void ShowStatus(AppState& state, const std::string& text) {
   }
 }
 
+// The per-user folder for settings and tokens, or nothing (logged) if there
+// isn't one.
+std::optional<std::filesystem::path> PrefPath() {
+  char* pref_path = SDL_GetPrefPath(kPrefOrganization, kPrefApplication);
+  if (pref_path == nullptr) {
+    SDL_Log("No folder for settings: %s", SDL_GetError());
+    return std::nullopt;
+  }
+  std::filesystem::path path(pref_path);
+  SDL_free(pref_path);
+  return path;
+}
+
+// Reads the settings file, creating it if it's missing.
+Settings LoadUserSettings() {
+  const std::optional<std::filesystem::path> pref_path = PrefPath();
+  if (!pref_path) {
+    return {};
+  }
+  const std::filesystem::path path = *pref_path / kSettingsFile;
+  const LoadedSettings loaded = LoadSettings(path);
+  const std::string name = path.string();
+  switch (loaded.source) {
+    case SettingsSource::kFile:
+      SDL_Log("Settings: read %s", name.c_str());
+      break;
+    case SettingsSource::kCreated:
+      SDL_Log("Settings: created %s with the defaults", name.c_str());
+      break;
+    case SettingsSource::kDefaults:
+      SDL_Log("Settings: couldn't read %s; using the defaults", name.c_str());
+      break;
+  }
+  return loaded.settings;
+}
+
 void StartTwitchSignIn(AppState& state) {
   if (kTwitchClientId[0] == '\0') {
     ShowStatus(state,
@@ -140,17 +192,13 @@ void StartTwitchSignIn(AppState& state) {
                           " is set");
     return;
   }
-  char* pref_path = SDL_GetPrefPath(kPrefOrganization, kPrefApplication);
-  if (pref_path == nullptr) {
-    ShowStatus(state, std::string("Twitch sign-in is off: no folder for "
-                                  "settings: ") +
-                          SDL_GetError());
+  const std::optional<std::filesystem::path> pref_path = PrefPath();
+  if (!pref_path) {
+    ShowStatus(state, "Twitch sign-in is off: no folder for settings");
     return;
   }
   ShowStatus(state, "Signing in to Twitch...");
-  const std::filesystem::path token_path =
-      std::filesystem::path(pref_path) / kTwitchTokenFile;
-  SDL_free(pref_path);
+  const std::filesystem::path token_path = *pref_path / kTwitchTokenFile;
   state.twitch_auth = std::make_unique<boson::twitch::AuthWorker>(
       boson::twitch::Authenticator::Options{kTwitchClientId,
                                             boson::twitch::kChannelScopes},
@@ -161,9 +209,6 @@ void StartTwitchSignIn(AppState& state) {
       [auth = state.twitch_auth.get()] { return auth->credentials(); });
 }
 
-// Draws `alert` with `overlay` into `*frame`, a `width` x `height` render
-// target that's transparent around the card, (re)creating it at that size
-// first. Returns false if the texture couldn't be made.
 // Draws `alert` with `overlay` into `target`, a render target, clearing it to
 // transparent first.
 void DrawAlertInto(SDL_Renderer* renderer, Overlay& overlay, const Alert* alert,
@@ -176,6 +221,9 @@ void DrawAlertInto(SDL_Renderer* renderer, Overlay& overlay, const Alert* alert,
   SDL_SetRenderTarget(renderer, nullptr);
 }
 
+// Draws `alert` with `overlay` into `*frame`, a `width` x `height` render
+// target that's transparent around the card, (re)creating it at that size
+// first. Returns false if the texture couldn't be made.
 bool DrawAlertFrame(SDL_Renderer* renderer, Overlay& overlay,
                     const Alert* alert, int width, int height,
                     SDL_Texture** frame) {
@@ -192,6 +240,13 @@ bool DrawAlertFrame(SDL_Renderer* renderer, Overlay& overlay,
   }
   DrawAlertInto(renderer, overlay, alert, *frame);
   return true;
+}
+
+// Fills the current render target with the key colour.
+void ClearToKeyColor(SDL_Renderer* renderer) {
+  SDL_SetRenderDrawColor(renderer, kBackgroundColor.r, kBackgroundColor.g,
+                         kBackgroundColor.b, kBackgroundColor.a);
+  SDL_RenderClear(renderer);
 }
 
 #ifdef __APPLE__
@@ -238,8 +293,16 @@ SDL_Texture* SendSpoutFrame(AppState& state, const Alert* alert) {
 }
 #endif
 
-// Draws `alert` into the vertical frame, and sends it over Spout on Windows.
+// Draws `alert` into the vertical frame, and sends it over Spout on Windows
+// and Syphon on macOS; on Linux, draws it in the vertical window.
 void DrawVerticalFrame(AppState& state, const Alert* alert) {
+  if (state.vertical_renderer != nullptr) {
+    ClearToKeyColor(state.vertical_renderer);
+    if (state.vertical_overlay != nullptr) {
+      state.vertical_overlay->DrawAlert(state.vertical_renderer, alert);
+    }
+    return;
+  }
   if (state.vertical_overlay == nullptr) {
     return;
   }
@@ -265,9 +328,7 @@ void DrawVerticalFrame(AppState& state, const Alert* alert) {
 
 // Draws the window: the alert and status bar over the key colour.
 void DrawFrame(AppState& state, const Alert* alert) {
-  SDL_SetRenderDrawColor(state.renderer, kBackgroundColor.r, kBackgroundColor.g,
-                         kBackgroundColor.b, kBackgroundColor.a);
-  SDL_RenderClear(state.renderer);
+  ClearToKeyColor(state.renderer);
   if (state.overlay == nullptr) {
     return;
   }
@@ -301,6 +362,53 @@ void SaveScreenshot(SDL_Renderer* renderer, SDL_Texture* target,
     SDL_Log("Saved the screenshot to %s", path);
   }
   SDL_DestroySurface(surface);
+}
+
+// Starts the vertical overlay: in its own window on Linux, otherwise off
+// screen and shared over Spout or Syphon.
+void StartVertical(AppState& state) {
+  if constexpr (kVerticalWindow) {
+    if (!SDL_CreateWindowAndRenderer(
+            "Boson Vertical", kVerticalWindowWidth, kVerticalWindowHeight,
+            SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY,
+            &state.vertical_window, &state.vertical_renderer)) {
+      SDL_Log("Couldn't create the vertical window: %s", SDL_GetError());
+      return;
+    }
+    // No vsync: presenting the main window already paces each frame.
+    state.vertical_overlay =
+        Overlay::Create(state.vertical_renderer, kPortraitLayout);
+    return;
+  }
+  state.vertical_overlay = Overlay::Create(state.renderer, kPortraitLayout);
+  if (state.vertical_overlay == nullptr) {
+    return;
+  }
+#ifdef _WIN32
+  state.vertical_spout =
+      SpoutSender::Create(state.renderer, kVerticalSenderName);
+#endif
+#ifdef __APPLE__
+  state.vertical_syphon =
+      SyphonSender::Create(state.renderer, kVerticalSenderName);
+#endif
+}
+
+// Closes the vertical window, if `window_id` is it; the main window stays.
+// Returns whether it was.
+bool CloseVerticalWindow(AppState& state, SDL_WindowID window_id) {
+  if (state.vertical_window == nullptr ||
+      window_id != SDL_GetWindowID(state.vertical_window)) {
+    return false;
+  }
+  // Its textures belong to the renderer, so the overlay goes first.
+  state.vertical_overlay.reset();
+  SDL_DestroyRenderer(state.vertical_renderer);
+  SDL_DestroyWindow(state.vertical_window);
+  state.vertical_renderer = nullptr;
+  state.vertical_window = nullptr;
+  SDL_Log("Closed the vertical window; it opens again at the next start");
+  return true;
 }
 
 void HandleTwitchEvents(AppState& state) {
@@ -355,6 +463,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int /*argc*/, char* /*argv*/[]) {
     SDL_Log("Couldn't initialize SDL: %s", SDL_GetError());
     return SDL_APP_FAILURE;
   }
+  const Settings settings = LoadUserSettings();
 
   SDL_PropertiesID gpu_device_properties = GetGpuDeviceProperties(*state);
   state->gpu_device = SDL_CreateGPUDeviceWithProperties(gpu_device_properties);
@@ -407,20 +516,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int /*argc*/, char* /*argv*/[]) {
     state->syphon = SyphonSender::Create(state->renderer, kSenderName);
   }
 #endif
-  if (std::getenv(kVerticalEnv) != nullptr) {
-    state->vertical_overlay = Overlay::Create(state->renderer, kPortraitLayout);
-#ifdef _WIN32
-    if (state->vertical_overlay != nullptr) {
-      state->vertical_spout =
-          SpoutSender::Create(state->renderer, kVerticalSenderName);
-    }
-#endif
-#ifdef __APPLE__
-    if (state->vertical_overlay != nullptr) {
-      state->vertical_syphon =
-          SyphonSender::Create(state->renderer, kVerticalSenderName);
-    }
-#endif
+  if (settings.vertical || std::getenv(kVerticalEnv) != nullptr) {
+    StartVertical(*state);
   }
   if (std::getenv(kTestAlertEnv) != nullptr) {
     state->alerts.Push(TestAlert());
@@ -439,6 +536,12 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     return SDL_APP_SUCCESS;
   }
   AppState& state = *static_cast<AppState*>(appstate);
+  // With two windows, SDL only sends SDL_EVENT_QUIT once both are closed, so
+  // closing the main one quits here.
+  if (event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
+      !CloseVerticalWindow(state, event->window.windowID)) {
+    return SDL_APP_SUCCESS;
+  }
   if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {
     if (event->key.key == kTestAlertKey) {
       state.alerts.Push(TestAlert());
@@ -465,10 +568,15 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
       state.frame_limit != 0 && ++state.frame_count >= state.frame_limit;
   if (last_frame) {
     SaveScreenshot(state.renderer, nullptr, kScreenshotEnv);
-    if (state.vertical_drawn != nullptr) {
+    if (state.vertical_renderer != nullptr) {
+      SaveScreenshot(state.vertical_renderer, nullptr, kVerticalScreenshotEnv);
+    } else if (state.vertical_drawn != nullptr) {
       SaveScreenshot(state.renderer, state.vertical_drawn,
                      kVerticalScreenshotEnv);
     }
+  }
+  if (state.vertical_renderer != nullptr) {
+    SDL_RenderPresent(state.vertical_renderer);
   }
   SDL_RenderPresent(state.renderer);
 
