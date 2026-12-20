@@ -21,15 +21,21 @@ void TestParse() {
   std::optional<Settings> settings = ParseSettings("{}");
   assert(settings.has_value());
   assert(!settings->vertical);
+  assert(settings->theme == kDefaultThemeName);
 
-  settings = ParseSettings(R"({"vertical": true})");
+  settings = ParseSettings(R"({"vertical": true, "theme": "night"})");
   assert(settings.has_value());
   assert(settings->vertical);
+  assert(settings->theme == "night");
 
   // Wrong types keep the default; unknown fields are ignored.
-  settings = ParseSettings(R"({"vertical": "yes", "future": 1})");
+  settings = ParseSettings(R"({"vertical": "yes", "theme": 3, "future": 1})");
   assert(settings.has_value());
   assert(!settings->vertical);
+  assert(settings->theme == kDefaultThemeName);
+  settings = ParseSettings(R"({"theme": ""})");
+  assert(settings.has_value());
+  assert(settings->theme == kDefaultThemeName);
 
   assert(!ParseSettings("").has_value());
   assert(!ParseSettings("[true]").has_value());
@@ -39,11 +45,14 @@ void TestParse() {
 void TestSerialize() {
   Settings settings;
   settings.vertical = true;
+  settings.theme = "night";
   const std::optional<Settings> round_trip =
       ParseSettings(SerializeSettings(settings));
   assert(round_trip.has_value());
   assert(round_trip->vertical);
-  assert(SerializeSettings(Settings{}) == "{\n  \"vertical\": false\n}\n");
+  assert(round_trip->theme == "night");
+  assert(SerializeSettings(Settings{}) ==
+         "{\n  \"theme\": \"default\",\n  \"vertical\": false\n}\n");
 }
 
 void TestLoad() {

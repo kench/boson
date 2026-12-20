@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
 #if __has_include(<SDL3/SDL_openxr.h>)
@@ -20,6 +21,7 @@
 #include "options.h"
 #include "overlay.h"
 #include "settings.h"
+#include "theme.h"
 #ifdef _WIN32
 #include "spout-sender.h"
 #endif
@@ -86,6 +88,8 @@ struct AppState {
   // Quit after this many frames when non-zero (see kQuitAfterFramesEnv).
   std::uint64_t frame_limit = 0;
   std::uint64_t frame_count = 0;
+  // The theme from the settings, or nothing for the built-in look.
+  std::optional<Theme> theme;
   // Null if fonts couldn't be loaded; the app then only logs.
   std::unique_ptr<Overlay> overlay;
   AlertQueue alerts;
@@ -179,6 +183,63 @@ Settings LoadUserSettings() {
       break;
   }
   return loaded.settings;
+}
+
+// The theme to draw with: the folder in kThemeEnv, else the one the
+// settings name. Nothing (logged) for the built-in look, which is also the
+// fallback if the theme can't be read.
+std::optional<Theme> LoadUserTheme(const Settings& settings) {
+  std::filesystem::path folder;
+  if (const char* env = std::getenv(kThemeEnv);
+      env != nullptr && env[0] != '\0') {
+    folder = env;
+  } else if (settings.theme == kDefaultThemeName) {
+    SDL_Log("Theme: the built-in look");
+    return std::nullopt;
+  } else {
+    const std::optional<std::filesystem::path> pref_path = PrefPath();
+    std::optional<std::filesystem::path> installed;
+    if (pref_path) {
+      installed = InstalledThemeFolder(*pref_path, settings.theme);
+    }
+    if (!installed) {
+      SDL_Log("Theme: can't use \"%s\"; using the built-in look",
+              settings.theme.c_str());
+      return std::nullopt;
+    }
+    folder = *installed;
+  }
+  const std::string name = folder.string();
+  ThemeParse parsed = LoadTheme(folder);
+  for (const std::string& warning : parsed.warnings) {
+    SDL_Log("Theme %s: %s", name.c_str(), warning.c_str());
+  }
+  if (!parsed.theme) {
+    SDL_Log("Theme: %s; using the built-in look", parsed.error.c_str());
+    return std::nullopt;
+  }
+  SDL_Log("Theme: \"%s\" from %s", parsed.theme->name.c_str(), name.c_str());
+  return std::move(parsed.theme);
+}
+
+// An overlay in `theme` (nothing for the built-in look), landscape or
+// portrait. If the theme's fonts can't be opened, falls back to the
+// built-in look.
+std::unique_ptr<Overlay> CreateOverlay(SDL_Renderer* renderer,
+                                       const std::optional<Theme>& theme,
+                                       bool portrait) {
+  const auto create = [&](const Theme& with) {
+    return Overlay::Create(renderer, portrait ? with.portrait : with.landscape,
+                           with);
+  };
+  if (theme) {
+    if (std::unique_ptr<Overlay> overlay = create(*theme)) {
+      return overlay;
+    }
+    SDL_Log("Theme: couldn't draw with \"%s\"; using the built-in look",
+            theme->name.c_str());
+  }
+  return create(Theme{});
 }
 
 void StartTwitchSignIn(AppState& state) {
@@ -377,10 +438,11 @@ void StartVertical(AppState& state) {
     }
     // No vsync: presenting the main window already paces each frame.
     state.vertical_overlay =
-        Overlay::Create(state.vertical_renderer, kPortraitLayout);
+        CreateOverlay(state.vertical_renderer, state.theme, /*portrait=*/true);
     return;
   }
-  state.vertical_overlay = Overlay::Create(state.renderer, kPortraitLayout);
+  state.vertical_overlay =
+      CreateOverlay(state.renderer, state.theme, /*portrait=*/true);
   if (state.vertical_overlay == nullptr) {
     return;
   }
@@ -505,7 +567,9 @@ SDL_AppResult SDL_AppInit(void** appstate, int /*argc*/, char* /*argv*/[]) {
   if (!SDL_SetRenderVSync(state->renderer, 1)) {
     SDL_Log("Couldn't turn on vsync: %s", SDL_GetError());
   }
-  state->overlay = Overlay::Create(state->renderer, kLandscapeLayout);
+  state->theme = LoadUserTheme(settings);
+  state->overlay =
+      CreateOverlay(state->renderer, state->theme, /*portrait=*/false);
 #ifdef _WIN32
   if (state->overlay != nullptr) {
     state->spout = SpoutSender::Create(state->renderer, kSenderName);

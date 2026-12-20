@@ -6,16 +6,22 @@
 #include <string>
 #include <string_view>
 
+#include "theme.h"
+
 // The file, in the per-user folder from SDL_GetPrefPath(), that holds the
 // settings. The app writes it with the defaults if it's missing.
 inline constexpr char kSettingsFile[] = "settings.json";
 
 // What the user can change, kept in kSettingsFile as a JSON object, e.g.
-// {"vertical": true}. Fields missing from the file keep their defaults.
+// {"vertical": true, "theme": "default"}. Fields missing from the file keep
+// their defaults.
 struct Settings {
   // Also draw the vertical (9:16) overlay: shared over Spout on Windows and
   // Syphon on macOS, shown in a second window on Linux.
   bool vertical = false;
+  // The theme to draw with: kDefaultThemeName for the look built into the
+  // app, or the name of a folder in the themes folder (see theme.h).
+  std::string theme = kDefaultThemeName;
 };
 
 // Parses a settings file's contents. Fields that are missing or of the wrong

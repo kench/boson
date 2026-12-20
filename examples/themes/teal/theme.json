@@ -1,0 +1,22 @@
+{
+  "name": "Teal",
+  "colors": {
+    "card": "#0E2A2F",
+    "accent": "#2EC4B6",
+    "title": "#FFFFFF",
+    "message": "#CDEFEA",
+    "status_bar": "#00000099",
+    "status": "#FFFFFF",
+    "detail": "#B8D8D3"
+  },
+  "landscape": {
+    "card_width": 880,
+    "card_top": 40,
+    "card_accent_width": 16,
+    "title_size": 60
+  },
+  "portrait": {
+    "card_top": 240,
+    "card_accent_width": 16
+  }
+}

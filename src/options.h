@@ -23,6 +23,10 @@ inline constexpr char kVerticalEnv[] = "BOSON_VERTICAL";
 // as a BMP image at this path (transparent around the alert).
 inline constexpr char kVerticalScreenshotEnv[] = "BOSON_VERTICAL_SCREENSHOT";
 
+// A theme's folder, used instead of the theme the settings name. For theme
+// authors trying a theme out, and CI.
+inline constexpr char kThemeEnv[] = "BOSON_THEME";
+
 // When set (to anything), the app doesn't sign in to Twitch, even if it was
 // built with a client ID. CI's runs of the app use it, so they never start a
 // sign-in or open a browser.
