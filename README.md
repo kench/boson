@@ -22,12 +22,24 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * ✅ Add Twitch EventSub integration (`stream.online` and `channel.update` for your channel, logged)
 * ✅ Milestone 1
     * Twitch authorization flow and WebSocket connection works
-* Milestone 2: the first alert on screen
+* ✅ Milestone 2: the first alert on screen
     * ✅ Draw text in the window: a status bar with the Twitch sign-in code and the latest event
     * ✅ Subscribe to follows, subscriptions, gift subs, cheers and raids (asks for the scopes they need)
     * ✅ Queue alerts and show each one for a few seconds over a background colour OBS can key out
-* Milestone 3: Spout2 on Windows
-    * Share alerts with OBS over Spout2, with a transparent background instead of chroma keying
+* ✅ Milestone 3: Spout2 on Windows
+    * ✅ Share alerts with OBS over Spout2, with a transparent background instead of chroma keying
+* Backlog
+    * Weather forecast
+        * Show the forecast for a chosen location on the overlay: current conditions and the next few hours or days
+        * Providers that need no key or secret in the app, chosen by where the location is:
+            * Japan: the Japan Meteorological Agency's forecast data (`https://www.jma.go.jp/bosai/forecast/data/forecast/{area code}.json`, area codes from `bosai/common/const/area.json`). It carries JMA's own weather codes and phrasing (such as 晴れ時々曇り), the basis for Japanese icons. It's what jma.go.jp itself loads, not a documented API, so expect format changes and check JMA's terms and attribution rules first.
+            * United States: the [National Weather Service API](https://www.weather.gov/documentation/services-web-api) (`api.weather.gov`). Free and documented, US only, and asks for an identifying User-Agent.
+        * Units and formats follow the region (°C or °F, km/h or mph)
+    * Languages: English and Japanese
+        * Translate all on-screen text and alert messages; follow the system's language (`SDL_GetPreferredLocales`), with a setting to override it
+        * Add a Japanese font: Source Sans 3 has no Japanese characters. [Source Han Sans](https://github.com/adobe-fonts/source-han-sans) (also by Adobe, under the OFL) is designed to match it
+        * Regionalized icons: icon sets chosen by region, not just language, such as weather icons in Japan's conventions (combined forms like 晴れ時々曇り, "sunny, then cloudy at times") or the usual Western ones
+        * Format dates, times and numbers for the locale (for example 12月20日(日) and 24-hour time in Japanese)
 
 # Install dependencies
 
