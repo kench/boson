@@ -23,9 +23,11 @@ constexpr std::chrono::seconds kCredentialsPoll{5};
 }  // namespace
 
 EventSubWorker::EventSubWorker(std::string client_id,
-                               CredentialsFunction credentials)
+                               CredentialsFunction credentials,
+                               EventSubWorkerOptions options)
     : client_id_(std::move(client_id)),
       credentials_(std::move(credentials)),
+      options_(std::move(options)),
       thread_(&EventSubWorker::Run, this) {}
 
 EventSubWorker::~EventSubWorker() {
@@ -73,7 +75,7 @@ void EventSubWorker::Run() {
         continue;
       }
       active_id = ++last_id;
-      active = Open(kEventSubUrl, active_id);
+      active = Open(options_.url, active_id);
       session.Start(Clock::now());
     }
 
@@ -114,9 +116,9 @@ void EventSubWorker::Run() {
           break;
         }
         if (const std::optional<Credentials> credentials = credentials_()) {
-          const std::vector<std::string> problems =
-              SubscribeToChannel(http, client_id_, credentials->access_token,
-                                 credentials->user_id, message.session_id);
+          const std::vector<std::string> problems = SubscribeToChannel(
+              http, client_id_, credentials->access_token, credentials->user_id,
+              message.session_id, options_.subscriptions_url);
           for (const std::string& problem : problems) {
             Report(EventSubEvent::Type::kProblem, problem);
           }

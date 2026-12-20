@@ -59,12 +59,13 @@ std::string SubscriptionRequestBody(const SubscriptionType& type,
                                     const std::string& session_id);
 
 // Subscribes session `session_id` to kChannelSubscriptions for the user's
-// own channel. Returns a description of each failure; empty means success.
-std::vector<std::string> SubscribeToChannel(HttpClient& http,
-                                            const std::string& client_id,
-                                            const std::string& access_token,
-                                            const std::string& user_id,
-                                            const std::string& session_id);
+// own channel, by POSTing to `subscriptions_url` (Twitch's, or a mock's).
+// Returns a description of each failure; empty means success.
+std::vector<std::string> SubscribeToChannel(
+    HttpClient& http, const std::string& client_id,
+    const std::string& access_token, const std::string& user_id,
+    const std::string& session_id,
+    const std::string& subscriptions_url = kEventSubSubscriptionsUrl);
 
 // Explains a WebSocket close code, including Twitch's 4000-4007.
 std::string DescribeCloseCode(int code);
