@@ -15,6 +15,14 @@ inline constexpr char kScreenshotEnv[] = "BOSON_SCREENSHOT";
 // so the screenshot includes an alert.
 inline constexpr char kTestAlertEnv[] = "BOSON_TEST_ALERT";
 
+// When set (to anything), the app also draws a vertical (9:16) overlay off
+// screen each frame, sent over Spout on Windows, for vertical streams.
+inline constexpr char kVerticalEnv[] = "BOSON_VERTICAL";
+
+// With a frame limit and kVerticalEnv, the app saves the last vertical frame
+// as a BMP image at this path (transparent around the alert).
+inline constexpr char kVerticalScreenshotEnv[] = "BOSON_VERTICAL_SCREENSHOT";
+
 // When set (to anything), the app doesn't sign in to Twitch, even if it was
 // built with a client ID. CI's runs of the app use it, so they never start a
 // sign-in or open a browser.

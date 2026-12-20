@@ -39,9 +39,13 @@ constexpr char kTwitchClientId[] = BOSON_TWITCH_CLIENT_ID;
 // Filled behind the overlay so OBS can key it out (Chroma Key filter,
 // key colour green).
 constexpr SDL_Color kBackgroundColor = {0, 255, 0, SDL_ALPHA_OPAQUE};
+// The vertical overlay's frame, in pixels: a common vertical canvas size.
+constexpr int kVerticalWidth = 1080;
+constexpr int kVerticalHeight = 1920;
 #ifdef _WIN32
 // What Spout receivers (such as OBS's Spout2 plugin) list this app as.
 constexpr char kSpoutSenderName[] = "Boson";
+constexpr char kVerticalSpoutSenderName[] = "Boson Vertical";
 #endif
 // Keys: show a test alert, and show or hide the status bar.
 constexpr SDL_Keycode kTestAlertKey = SDLK_T;
@@ -74,6 +78,14 @@ struct AppState {
   // spout_frame (the window's size, transparent around the card) and sent.
   std::unique_ptr<SpoutSender> spout;
   SDL_Texture* spout_frame = nullptr;
+#endif
+  // The vertical overlay, if kVerticalEnv is set: each frame's alert is
+  // drawn into vertical_frame (kVerticalWidth x kVerticalHeight).
+  std::unique_ptr<Overlay> vertical_overlay;
+  SDL_Texture* vertical_frame = nullptr;
+#ifdef _WIN32
+  // Sends vertical_frame; null if Spout couldn't start.
+  std::unique_ptr<SpoutSender> vertical_spout;
 #endif
   // Null when Twitch sign-in is off.
   std::unique_ptr<boson::twitch::AuthWorker> twitch_auth;
@@ -136,35 +148,60 @@ void StartTwitchSignIn(AppState& state) {
       [auth = state.twitch_auth.get()] { return auth->credentials(); });
 }
 
+// Draws `alert` with `overlay` into `*frame`, a `width` x `height` render
+// target that's transparent around the card, (re)creating it at that size
+// first. Returns false if the texture couldn't be made.
+bool DrawAlertFrame(SDL_Renderer* renderer, Overlay& overlay,
+                    const Alert* alert, int width, int height,
+                    SDL_Texture** frame) {
+  if (*frame == nullptr || (*frame)->w != width || (*frame)->h != height) {
+    SDL_DestroyTexture(*frame);
+    *frame = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                               SDL_TEXTUREACCESS_TARGET, width, height);
+    if (*frame == nullptr) {
+      SDL_Log("Couldn't create a %dx%d frame: %s", width, height,
+              SDL_GetError());
+      return false;
+    }
+    SDL_SetTextureBlendMode(*frame, SDL_BLENDMODE_BLEND);
+  }
+  SDL_SetRenderTarget(renderer, *frame);
+  SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_TRANSPARENT);
+  SDL_RenderClear(renderer);
+  overlay.DrawAlert(renderer, alert);
+  SDL_SetRenderTarget(renderer, nullptr);
+  return true;
+}
+
 #ifdef _WIN32
-// Draws `alert` into state.spout_frame, resized to the window first, and
-// sends it over Spout. Returns the frame, or null if that failed.
+// Draws `alert` into state.spout_frame at the window's size and sends it
+// over Spout. Returns the frame, or null if that failed.
 SDL_Texture* SendSpoutFrame(AppState& state, const Alert* alert) {
   int width = 0;
   int height = 0;
-  if (!SDL_GetCurrentRenderOutputSize(state.renderer, &width, &height)) {
+  if (!SDL_GetCurrentRenderOutputSize(state.renderer, &width, &height) ||
+      !DrawAlertFrame(state.renderer, *state.overlay, alert, width, height,
+                      &state.spout_frame)) {
     return nullptr;
   }
-  if (state.spout_frame == nullptr || state.spout_frame->w != width ||
-      state.spout_frame->h != height) {
-    SDL_DestroyTexture(state.spout_frame);
-    state.spout_frame =
-        SDL_CreateTexture(state.renderer, SDL_PIXELFORMAT_ARGB8888,
-                          SDL_TEXTUREACCESS_TARGET, width, height);
-    if (state.spout_frame == nullptr) {
-      return nullptr;
-    }
-    SDL_SetTextureBlendMode(state.spout_frame, SDL_BLENDMODE_BLEND);
-  }
-  SDL_SetRenderTarget(state.renderer, state.spout_frame);
-  SDL_SetRenderDrawColor(state.renderer, 0, 0, 0, SDL_ALPHA_TRANSPARENT);
-  SDL_RenderClear(state.renderer);
-  state.overlay->DrawAlert(state.renderer, alert);
-  SDL_SetRenderTarget(state.renderer, nullptr);
   state.spout->Send(state.spout_frame);
   return state.spout_frame;
 }
 #endif
+
+// Draws `alert` into the vertical frame, and sends it over Spout on Windows.
+void DrawVerticalFrame(AppState& state, const Alert* alert) {
+  if (state.vertical_overlay == nullptr ||
+      !DrawAlertFrame(state.renderer, *state.vertical_overlay, alert,
+                      kVerticalWidth, kVerticalHeight, &state.vertical_frame)) {
+    return;
+  }
+#ifdef _WIN32
+  if (state.vertical_spout != nullptr) {
+    state.vertical_spout->Send(state.vertical_frame);
+  }
+#endif
+}
 
 // Draws the window: the alert and status bar over the key colour.
 void DrawFrame(AppState& state, const Alert* alert) {
@@ -187,13 +224,17 @@ void DrawFrame(AppState& state, const Alert* alert) {
   state.overlay->Draw(state.renderer, alert);
 }
 
-// Saves what has been drawn this frame as a BMP if kScreenshotEnv is set.
-void SaveScreenshot(const AppState& state) {
-  const char* path = std::getenv(kScreenshotEnv);
+// Saves what has been drawn this frame into `target` (null for the window)
+// as a BMP, if the environment variable `path_env` names a file.
+void SaveScreenshot(SDL_Renderer* renderer, SDL_Texture* target,
+                    const char* path_env) {
+  const char* path = std::getenv(path_env);
   if (path == nullptr || path[0] == '\0') {
     return;
   }
-  SDL_Surface* surface = SDL_RenderReadPixels(state.renderer, nullptr);
+  SDL_SetRenderTarget(renderer, target);
+  SDL_Surface* surface = SDL_RenderReadPixels(renderer, nullptr);
+  SDL_SetRenderTarget(renderer, nullptr);
   if (surface == nullptr || !SDL_SaveBMP(surface, path)) {
     SDL_Log("Couldn't save the screenshot: %s", SDL_GetError());
   } else {
@@ -286,12 +327,21 @@ SDL_AppResult SDL_AppInit(void** appstate, int /*argc*/, char* /*argv*/[]) {
     SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
     return SDL_APP_FAILURE;
   }
-  state->overlay = Overlay::Create(state->renderer);
+  state->overlay = Overlay::Create(state->renderer, kLandscapeLayout);
 #ifdef _WIN32
   if (state->overlay != nullptr) {
     state->spout = SpoutSender::Create(state->renderer, kSpoutSenderName);
   }
 #endif
+  if (std::getenv(kVerticalEnv) != nullptr) {
+    state->vertical_overlay = Overlay::Create(state->renderer, kPortraitLayout);
+#ifdef _WIN32
+    if (state->vertical_overlay != nullptr) {
+      state->vertical_spout =
+          SpoutSender::Create(state->renderer, kVerticalSpoutSenderName);
+    }
+#endif
+  }
   if (std::getenv(kTestAlertEnv) != nullptr) {
     state->alerts.Push(TestAlert());
   }
@@ -324,11 +374,18 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
   AppState& state = *static_cast<AppState*>(appstate);
   HandleTwitchEvents(state);
 
-  DrawFrame(state, state.alerts.Update(AlertQueue::Clock::now()));
+  const Alert* alert = state.alerts.Update(AlertQueue::Clock::now());
+  // Off screen first: drawing it changes the render target.
+  DrawVerticalFrame(state, alert);
+  DrawFrame(state, alert);
   const bool last_frame =
       state.frame_limit != 0 && ++state.frame_count >= state.frame_limit;
   if (last_frame) {
-    SaveScreenshot(state);
+    SaveScreenshot(state.renderer, nullptr, kScreenshotEnv);
+    if (state.vertical_frame != nullptr) {
+      SaveScreenshot(state.renderer, state.vertical_frame,
+                     kVerticalScreenshotEnv);
+    }
   }
   SDL_RenderPresent(state.renderer);
 
@@ -346,6 +403,7 @@ void SDL_AppQuit(void* appstate, SDL_AppResult /*result*/) {
   }
 #ifdef _WIN32
   // Before SDL destroys the renderer, whose device Spout shares.
+  state->vertical_spout.reset();
   state->spout.reset();
 #endif
   // Stops the Twitch threads; may wait for one HTTP request to finish.

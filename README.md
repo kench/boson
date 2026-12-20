@@ -28,6 +28,9 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * ✅ Queue alerts and show each one for a few seconds over a background colour OBS can key out
 * ✅ Milestone 3: Spout2 on Windows
     * ✅ Share alerts with OBS over Spout2, with a transparent background instead of chroma keying
+* Milestone 4: vertical streams
+    * Draw a 9:16 overlay alongside the 16:9 one, with the same alerts; shared over Spout2 as **Boson Vertical** on Windows (`BOSON_VERTICAL=1`)
+    * A second window to capture it on macOS and Linux, and a setting to turn it on
 * Backlog
     * Weather forecast
         * Show the forecast for a chosen location on the overlay: current conditions and the next few hours or days
@@ -90,6 +93,10 @@ Keys in the Boson window:
 ## Windows: Spout2 instead of chroma keying
 
 On Windows, Boson also shares its alerts over [Spout2](https://spout.zeal.co/) as a sender named **Boson**, with a transparent background, so OBS needs no Chroma Key filter and the card's edges stay exact. Install the [OBS Spout2 plugin](https://github.com/Off-World-Live/obs-spout2-plugin), add a **Spout2 Capture** source and pick **Boson**. The Spout frame is the size of Boson's window in pixels (1280×720 by default), and holds only the alert: the status bar stays in the window.
+
+## Vertical streams (Windows, for now)
+
+Set `BOSON_VERTICAL=1` to also draw a 9:16 version of the overlay for vertical streams (such as a second, vertical canvas in OBS). It's shared over Spout2 as **Boson Vertical**, 1080×1920 with a transparent background, and shows the same alerts at the same time as the main overlay. The card sits in the upper part of the frame, clear of the buttons and captions vertical players draw over the lower part. On macOS and Linux it isn't shown anywhere yet (a second window for capturing it is planned); `BOSON_VERTICAL_SCREENSHOT=<file>.bmp`, with a frame limit, saves its last frame.
 
 Alerts show one at a time for 6 seconds each, in the order they arrived. Gifted subs show once, as the gift (not once per recipient).
 

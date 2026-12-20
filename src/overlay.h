@@ -9,17 +9,20 @@
 #include <string>
 
 #include "alert.h"
+#include "overlay-layout.h"
 #include "screen-layout.h"
 
 // Draws the overlay: the current alert as a card near the top, and a status
 // bar along the bottom with two lines (the app's status, e.g. the Twitch
-// sign-in code, and a detail, e.g. the latest event). Text is drawn at the
-// window's real pixel size, so it stays sharp at any size or density.
+// sign-in code, and a detail, e.g. the latest event), placed by an
+// OverlayLayout (landscape or portrait). Text is drawn at the output's real
+// pixel size, so it stays sharp at any size or density.
 class Overlay {
  public:
   // Returns null, after logging why, if SDL_ttf or the bundled fonts can't
   // be loaded. The app then runs without on-screen text.
-  static std::unique_ptr<Overlay> Create(SDL_Renderer* renderer);
+  static std::unique_ptr<Overlay> Create(SDL_Renderer* renderer,
+                                         const OverlayLayout& design);
   ~Overlay();
 
   Overlay(const Overlay&) = delete;
@@ -46,7 +49,7 @@ class Overlay {
     float base_size = 0;
   };
 
-  Overlay() = default;
+  explicit Overlay(const OverlayLayout& design) : design_(design) {}
   bool Load();
   // The layout for the renderer's output, with fonts sized for it; nullopt
   // if the size is unknown.
@@ -58,6 +61,7 @@ class Overlay {
                 const Alert& alert) const;
   void DrawBar(SDL_Renderer* renderer, const ScreenLayout& layout) const;
 
+  OverlayLayout design_;
   bool ttf_initialized_ = false;
   TTF_TextEngine* engine_ = nullptr;
   Font status_font_;

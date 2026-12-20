@@ -1,15 +1,15 @@
 #ifndef BOSON_SRC_SCREEN_LAYOUT_H_
 #define BOSON_SRC_SCREEN_LAYOUT_H_
 
-// The overlay is designed for a 1280x720 canvas. This maps canvas units to
-// window pixels: scaled to fit the window and centred, so text can be drawn
-// at the real pixel size instead of being stretched.
+// The overlay is designed on a canvas (1280x720, or 720x1280 for vertical;
+// see OverlayLayout). This maps canvas units to output pixels: scaled to fit
+// and centred, so text can be drawn at the real pixel size instead of being
+// stretched.
 struct ScreenLayout {
-  static constexpr float kCanvasWidth = 1280;
-  static constexpr float kCanvasHeight = 720;
-
-  // Fits the canvas into a window of `width` x `height` pixels.
-  static ScreenLayout Fit(int width, int height);
+  // Fits a `canvas_width` x `canvas_height` canvas into an output of
+  // `width` x `height` pixels.
+  static ScreenLayout Fit(int width, int height, float canvas_width,
+                          float canvas_height);
 
   float X(float canvas_x) const { return offset_x + canvas_x * scale; }
   float Y(float canvas_y) const { return offset_y + canvas_y * scale; }
