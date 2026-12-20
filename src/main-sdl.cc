@@ -81,7 +81,7 @@ struct AppState {
   std::unique_ptr<boson::twitch::EventSubWorker> twitch_events;
 };
 
-SDL_PropertiesID GetGpuDeviceProperties(AppState& state) {
+SDL_PropertiesID GetGpuDeviceProperties([[maybe_unused]] AppState& state) {
   SDL_PropertiesID properties = SDL_CreateProperties();
 #if __has_include(<SDL3/SDL_openxr.h>)
   SDL_SetBooleanProperty(properties,
@@ -238,7 +238,7 @@ Alert TestAlert() {
 // project's naming rules.
 
 // Runs once at startup.
-SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
+SDL_AppResult SDL_AppInit(void** appstate, int /*argc*/, char* /*argv*/[]) {
   SDL_SetAppMetadata("Boson", BOSON_VERSION, BOSON_APP_ID);
 
   auto* state = new AppState();
@@ -339,7 +339,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 }
 
 // Runs once at shutdown, also after SDL_AppInit fails.
-void SDL_AppQuit(void* appstate, SDL_AppResult result) {
+void SDL_AppQuit(void* appstate, SDL_AppResult /*result*/) {
   auto* state = static_cast<AppState*>(appstate);
   if (state == nullptr) {
     return;

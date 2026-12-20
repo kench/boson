@@ -16,7 +16,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BOSON_COVERAGE": "ON",
-        "VCPKG_MANIFEST_FEATURES": "vcpkg-sdl3"
+        "VCPKG_MANIFEST_FEATURES": "vcpkg-sdl3",
+        "BOSON_WARNINGS_AS_ERRORS": "ON"
       }
     },
     {
@@ -24,14 +25,18 @@
       "description": "Steam Runtime SDK container: MinSizeRel, the runtime's own SDL3. Needs VCPKG_ROOT.",
       "inherits": "vcpkg",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "MinSizeRel"
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "BOSON_WARNINGS_AS_ERRORS": "ON"
       }
     },
     {
       "name": "ci-macos",
       "description": "GitHub Actions macOS: Xcode, SDL3.framework from ~/Library/Frameworks. Needs VCPKG_ROOT.",
       "inherits": "vcpkg",
-      "generator": "Xcode"
+      "generator": "Xcode",
+      "cacheVariables": {
+        "BOSON_WARNINGS_AS_ERRORS": "ON"
+      }
     },
     {
       "name": "ci-windows",
@@ -39,7 +44,8 @@
       "inherits": "vcpkg",
       "generator": "Visual Studio 18 2026",
       "cacheVariables": {
-        "VCPKG_MANIFEST_FEATURES": "vcpkg-sdl3"
+        "VCPKG_MANIFEST_FEATURES": "vcpkg-sdl3",
+        "BOSON_WARNINGS_AS_ERRORS": "ON"
       }
     }
   ]
