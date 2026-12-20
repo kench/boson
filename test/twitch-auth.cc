@@ -15,6 +15,7 @@
 #include "twitch/auth.h"
 #include "twitch/authenticator.h"
 #include "twitch/http.h"
+#include "twitch/status.h"
 #include "twitch/token-store.h"
 
 namespace {
@@ -373,6 +374,29 @@ void TestValidateRejectsOtherClientId() {
   assert(!auth.signed_in());
 }
 
+void TestStatusText() {
+  using boson::twitch::DescribeAuthEvent;
+  using boson::twitch::ShortUrl;
+  assert(ShortUrl("https://www.twitch.tv/activate?device-code=ABC") ==
+         "twitch.tv/activate");
+  assert(ShortUrl("https://id.twitch.tv/") == "id.twitch.tv");
+  assert(ShortUrl("twitch.tv/activate#x") == "twitch.tv/activate");
+
+  AuthEvent event;
+  event.type = AuthEvent::Type::kSignInRequired;
+  event.verification_uri =
+      "https://www.twitch.tv/activate?public=true&device-code=ABCDEFGH";
+  event.user_code = "ABCDEFGH";
+  assert(DescribeAuthEvent(event) ==
+         "Sign in to Twitch: go to twitch.tv/activate and enter code ABCDEFGH");
+  event.type = AuthEvent::Type::kSignedIn;
+  event.login = "kenley";
+  assert(DescribeAuthEvent(event) == "Signed in to Twitch as kenley");
+  event.type = AuthEvent::Type::kFailed;
+  event.message = "The Twitch sign-in code expired";
+  assert(DescribeAuthEvent(event) == "Twitch: The Twitch sign-in code expired");
+}
+
 }  // namespace
 
 int main() {
@@ -388,6 +412,7 @@ int main() {
   TestValidateRefreshesRejectedToken();
   TestValidateSignsOutWhenRefreshRejected();
   TestValidateRejectsOtherClientId();
+  TestStatusText();
   std::puts("twitch-auth: all tests passed");
   return 0;
 }

@@ -7,6 +7,10 @@
 // frames. Used by tests and CI so the app exits on its own.
 inline constexpr char kQuitAfterFramesEnv[] = "BOSON_QUIT_AFTER_FRAMES";
 
+// With a frame limit, the app saves its last frame as a BMP image at the path
+// in this environment variable. CI uses it to check what's drawn.
+inline constexpr char kScreenshotEnv[] = "BOSON_SCREENSHOT";
+
 // Parses a frame limit. Returns 0 (no limit) unless `value` is a non-empty
 // string of decimal digits that fits in 64 bits.
 std::uint64_t ParseFrameLimit(const char* value);

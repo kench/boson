@@ -56,7 +56,12 @@ jobs:
       - name: Build
         run: 'cmake --build build'
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 timeout 60s build/boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_SCREENSHOT=screenshot-linux.bmp timeout 60s build/boson
+      - name: Upload screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-linux
+          path: screenshot-linux.bmp
       - name: Run tests
         run: |
           cp CTestCustom.cmake build
@@ -92,6 +97,14 @@ jobs:
           cp -R /Volumes/SDL3/share ~/Library/Frameworks
           hdiutil detach /Volumes/SDL3
           rm SDL3-3.4.8.dmg
+      - name: Install SDL3_ttf from DMG
+        run: |
+          curl -OL https://github.com/libsdl-org/SDL_ttf/releases/download/release-3.2.2/SDL3_ttf-3.2.2.dmg
+          hdiutil attach -mountpoint /Volumes/SDL3_ttf SDL3_ttf-3.2.2.dmg
+          cp -R /Volumes/SDL3_ttf/SDL3_ttf.xcframework ~/Library/Frameworks
+          cp -R /Volumes/SDL3_ttf/share ~/Library/Frameworks
+          hdiutil detach /Volumes/SDL3_ttf
+          rm SDL3_ttf-3.2.2.dmg
       - name: Bootstrap vcpkg
         run: 'cd vendor/vcpkg && ./bootstrap-vcpkg.sh'
       - name: Set VCPKG_ROOT
@@ -129,13 +142,18 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: BOSON_QUIT_AFTER_FRAMES=300 gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
+        run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_SCREENSHOT=screenshot-macos.bmp gtimeout 60s build/Release/Boson.app/Contents/MacOS/Boson
+      - name: Upload screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-macos
+          path: screenshot-macos.bmp
       - name: Run tests
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Show bundle identifier and version
         run: plutil -p build/Release/Boson.app/Contents/Info.plist | grep -iE 'identifier|version'
-      - name: Remove SDL3 framework from Release path
-        run: rm -rf build/Release/SDL3.*
+      - name: Remove SDL3 frameworks from Release path
+        run: rm -rf build/Release/SDL3.* build/Release/SDL3_ttf.*
       - name: Upload macOS application bundle
         uses: actions/upload-artifact@v7
         with:
@@ -228,7 +246,12 @@ jobs:
       - name: Build
         run: 'cmake --build build --config Release'
       - name: Execute
-        run: 'BOSON_QUIT_AFTER_FRAMES=300 timeout 60s build/Release/boson'
+        run: 'BOSON_QUIT_AFTER_FRAMES=300 BOSON_SCREENSHOT=screenshot-windows.bmp timeout 60s build/Release/boson'
+      - name: Upload screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-windows
+          path: screenshot-windows.bmp
       - name: Run tests
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Upload build output

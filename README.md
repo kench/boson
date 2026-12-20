@@ -14,13 +14,18 @@ Project Boson is a lightweight overlay, schedule, and alerts app designed to run
     * ✅ Add [JSON parser](https://github.com/nlohmann/json)
     * ✅ Add [WebSocket client](https://machinezone.github.io/IXWebSocket/)
     * ✅ Add Spout2 library (Windows; linked, not used yet)
-    * Figure out HTTP requests ([WinINet](https://learn.microsoft.com/en-us/windows/win32/wininet/portal), [libcurl](https://curl.se/libcurl/))
+    * ✅ HTTP requests: IXWebSocket's HTTP client, so HTTPS and WebSockets share one TLS setup
+    * ✅ Add [SDL3_ttf](https://github.com/libsdl-org/SDL_ttf) and the [Source Sans 3](https://github.com/adobe-fonts/source-sans) font
 * Functionality
     * ✅ Twitch sign-in with the [device code flow](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow) (no redirect or URL handler needed).
     * Add URL handler for Windows, macOS, and Linux build targets (not needed for sign-in; later, if ever).
     * ✅ Add Twitch EventSub integration (`stream.online` and `channel.update` for your channel, logged)
-* Milestone 1
+* ✅ Milestone 1
     * Twitch authorization flow and WebSocket connection works
+* Milestone 2: the first alert on screen
+    * ✅ Draw text in the window: a status bar with the Twitch sign-in code and the latest event
+    * Subscribe to follows, subscriptions, gift subs, cheers and raids (asks for the scopes they need)
+    * Queue alerts and show each one for a few seconds over a background colour OBS can key out
 
 # Install dependencies
 
@@ -44,7 +49,9 @@ cmake --preset=default
 cmake --build build
 ```
 
-CI uses the `ci-linux`, `ci-steamrt`, `ci-macos` and `ci-windows` presets in `CMakePresets.json`. SDL3 comes from vcpkg only when the `vcpkg-sdl3` manifest feature is on (Linux and Windows); macOS uses `SDL3.framework` and the Steam Runtime uses its own SDL3.
+CI uses the `ci-linux`, `ci-steamrt`, `ci-macos` and `ci-windows` presets in `CMakePresets.json`. SDL3 comes from vcpkg only when the `vcpkg-sdl3` manifest feature is on (Linux and Windows); macOS uses `SDL3.framework` and the Steam Runtime uses its own SDL3. SDL3_ttf follows SDL3 on each platform: on macOS, install `SDL3_ttf.xcframework` and its `share` folder from the [SDL3_ttf DMG](https://github.com/libsdl-org/SDL_ttf/releases) into `~/Library/Frameworks`, as for SDL3.
+
+Set `BOSON_SCREENSHOT=<file>.bmp` together with `BOSON_QUIT_AFTER_FRAMES` to save the last frame as an image; CI uploads one per platform.
 
 # Twitch sign-in
 
@@ -89,3 +96,5 @@ finch run --volume $PWD:/data --workdir /data \
 # Attribution
 
 The placeholder [application icon](https://icons.getbootstrap.com/icons/broadcast-pin/) is from Bootstrap under the MIT License.
+
+[Source Sans 3](https://github.com/adobe-fonts/source-sans) is © Adobe, under the SIL Open Font License 1.1 ([`resources/shared/fonts/source-sans/LICENSE.md`](resources/shared/fonts/source-sans/LICENSE.md)). It ships unmodified.
