@@ -17,7 +17,11 @@ Xvfb "$display" -screen 0 1920x1200x24 -nolisten tcp &
 xvfb=$!
 app_pid=""
 cleanup() {
-  if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null || true; fi
+  # Boson first, so it doesn't see the X server go away under it.
+  if [[ -n "$app_pid" ]]; then
+    kill "$app_pid" 2>/dev/null || true
+    wait "$app_pid" 2>/dev/null || true
+  fi
   kill "$xvfb" 2>/dev/null || true
 }
 trap cleanup EXIT
