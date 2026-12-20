@@ -8,12 +8,22 @@
 namespace {
 
 constexpr char kVerticalKey[] = "vertical";
+constexpr char kThemeKey[] = "theme";
 
 // Sets `*value` from `data[key]` if that's a boolean.
 void ReadBool(const nlohmann::json& data, const char* key, bool* value) {
   const auto it = data.find(key);
   if (it != data.end() && it->is_boolean()) {
     *value = it->get<bool>();
+  }
+}
+
+// Sets `*value` from `data[key]` if that's a non-empty string.
+void ReadString(const nlohmann::json& data, const char* key,
+                std::string* value) {
+  const auto it = data.find(key);
+  if (it != data.end() && it->is_string() && !it->get<std::string>().empty()) {
+    *value = it->get<std::string>();
   }
 }
 
@@ -48,11 +58,13 @@ std::optional<Settings> ParseSettings(std::string_view text) {
   }
   Settings settings;
   ReadBool(data, kVerticalKey, &settings.vertical);
+  ReadString(data, kThemeKey, &settings.theme);
   return settings;
 }
 
 std::string SerializeSettings(const Settings& settings) {
-  const nlohmann::json data = {{kVerticalKey, settings.vertical}};
+  const nlohmann::json data = {{kVerticalKey, settings.vertical},
+                               {kThemeKey, settings.theme}};
   return data.dump(/*indent=*/2) + "\n";
 }
 

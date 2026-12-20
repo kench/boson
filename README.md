@@ -107,13 +107,40 @@ Boson reads its settings from `settings.json` in the same per-user folder as the
 
 ```json
 {
+  "theme": "default",
   "vertical": false
 }
 ```
 
+* `theme`: the theme to draw with (see Themes): `default` for the built-in look, or the name of an installed theme.
 * `vertical`: also draw the vertical overlay (see below).
 
 Missing fields keep their defaults. If the file isn't valid JSON, Boson uses the defaults and leaves it as it is.
+
+## Themes
+
+A theme changes the overlay's colours, fonts and sizes. It's a folder with a `theme.json`, installed in `themes/` in the settings folder (so `themes/teal/theme.json` is the theme `teal`), and picked with `"theme"` in `settings.json`. To try a theme without installing it, point `BOSON_THEME` at its folder. [examples/themes/teal](examples/themes/teal/theme.json) is an example to start from.
+
+Only install themes from people you trust: themes carry font files (and, later, images), and Boson opens them as trusted files.
+
+```json
+{
+  "name": "Teal",
+  "colors": {"card": "#0E2A2F", "accent": "#2EC4B6", "status_bar": "#00000099"},
+  "fonts": {"title": "fonts/MyDisplayFont.ttf"},
+  "landscape": {"card_width": 880, "card_top": 40},
+  "portrait": {"card_top": 240}
+}
+```
+
+Every field is optional; whatever a theme leaves out keeps the built-in look.
+
+* `name`: shown in the log.
+* `colors`: `card`, `accent` (the stripe down the card's left side), `title`, `message`, `status_bar`, `status` and `detail` (the status bar's two lines), each `"#RRGGBB"` or `"#RRGGBBAA"`. A colour that isn't fully opaque only shows as see-through in the Spout and Syphon output; in the window, over the key colour, it's drawn solid.
+* `fonts`: `title`, `message`, `status` and `detail`, each a TrueType or OpenType file inside the theme's folder. Check the font's licence allows it to be shared with the theme.
+* `landscape` and `portrait`: sizes and positions for the main (1280×720) and vertical (720×1280) overlays, in units of that canvas: `card_width`, `card_top`, `card_padding`, `card_accent_width`, `title_message_gap`, `title_size`, `message_size`, `status_bar_height`, `status_left`, `status_top`, `detail_top`, `status_size` and `detail_size`. Font sizes are in points on the canvas.
+
+Boson logs each problem it finds in a theme (an unknown field, a colour it can't read, a font outside the theme's folder) and keeps the built-in value for that field. If `theme.json` can't be read, or a font can't be opened, it uses the built-in look. Themes are read once, at start.
 
 ## Vertical streams
 

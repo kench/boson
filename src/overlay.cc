@@ -6,22 +6,27 @@
 
 namespace {
 
-constexpr char kSemiboldFile[] = "fonts/source-sans/SourceSans3-Semibold.ttf";
-constexpr char kRegularFile[] = "fonts/source-sans/SourceSans3-Regular.ttf";
-
-constexpr SDL_Color kCardColor = {24, 24, 32, SDL_ALPHA_OPAQUE};
-constexpr SDL_Color kAccentColor = {145, 70, 255, SDL_ALPHA_OPAQUE};
-
-TTF_Font* OpenFont(const char* relative, float size) {
+// The file of `font`: found among the app's resources if it's bundled.
+std::optional<std::filesystem::path> FontPath(const ThemeFont& font) {
+  if (!font.bundled) {
+    return font.path;
+  }
   const char* base_path = SDL_GetBasePath();
   if (base_path == nullptr) {
     SDL_Log("Couldn't find the app's folder: %s", SDL_GetError());
-    return nullptr;
+    return std::nullopt;
   }
-  const std::optional<std::filesystem::path> path =
-      FindResource(base_path, relative);
+  std::optional<std::filesystem::path> path =
+      FindResource(base_path, font.path);
   if (!path) {
-    SDL_Log("Couldn't find %s next to the app", relative);
+    SDL_Log("Couldn't find %s next to the app", font.path.string().c_str());
+  }
+  return path;
+}
+
+TTF_Font* OpenFont(const ThemeFont& theme_font, float size) {
+  const std::optional<std::filesystem::path> path = FontPath(theme_font);
+  if (!path) {
     return nullptr;
   }
   TTF_Font* font = TTF_OpenFont(path->string().c_str(), size);
@@ -31,7 +36,7 @@ TTF_Font* OpenFont(const char* relative, float size) {
   return font;
 }
 
-void FillRect(SDL_Renderer* renderer, const SDL_FRect& rect, SDL_Color color) {
+void FillRect(SDL_Renderer* renderer, const SDL_FRect& rect, ThemeColor color) {
   SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
   SDL_RenderFillRect(renderer, &rect);
 }
@@ -51,8 +56,9 @@ int TextHeight(TTF_Text* text) {
 }  // namespace
 
 std::unique_ptr<Overlay> Overlay::Create(SDL_Renderer* renderer,
-                                         const OverlayLayout& design) {
-  std::unique_ptr<Overlay> overlay(new Overlay(design));
+                                         const OverlayLayout& design,
+                                         const Theme& theme) {
+  std::unique_ptr<Overlay> overlay(new Overlay(design, theme));
   if (!overlay->Load()) {
     return nullptr;
   }
@@ -74,10 +80,13 @@ std::unique_ptr<Overlay> Overlay::Create(SDL_Renderer* renderer,
     SDL_Log("Couldn't create text: %s", SDL_GetError());
     return nullptr;
   }
-  TTF_SetTextColor(overlay->status_, 255, 255, 255, SDL_ALPHA_OPAQUE);
-  TTF_SetTextColor(overlay->detail_, 210, 210, 210, SDL_ALPHA_OPAQUE);
-  TTF_SetTextColor(overlay->title_, 255, 255, 255, SDL_ALPHA_OPAQUE);
-  TTF_SetTextColor(overlay->message_, 220, 220, 230, SDL_ALPHA_OPAQUE);
+  const auto set_color = [](TTF_Text* text, ThemeColor color) {
+    TTF_SetTextColor(text, color.r, color.g, color.b, color.a);
+  };
+  set_color(overlay->status_, theme.status_color);
+  set_color(overlay->detail_, theme.detail_color);
+  set_color(overlay->title_, theme.title_color);
+  set_color(overlay->message_, theme.message_color);
   return overlay;
 }
 
@@ -87,13 +96,13 @@ bool Overlay::Load() {
     return false;
   }
   ttf_initialized_ = true;
-  status_font_ = {OpenFont(kSemiboldFile, design_.status_size),
+  status_font_ = {OpenFont(theme_.status_font, design_.status_size),
                   design_.status_size};
-  detail_font_ = {OpenFont(kRegularFile, design_.detail_size),
+  detail_font_ = {OpenFont(theme_.detail_font, design_.detail_size),
                   design_.detail_size};
-  title_font_ = {OpenFont(kSemiboldFile, design_.title_size),
+  title_font_ = {OpenFont(theme_.title_font, design_.title_size),
                  design_.title_size};
-  message_font_ = {OpenFont(kRegularFile, design_.message_size),
+  message_font_ = {OpenFont(theme_.message_font, design_.message_size),
                    design_.message_size};
   if (status_font_.font == nullptr || detail_font_.font == nullptr ||
       title_font_.font == nullptr || message_font_.font == nullptr) {
@@ -200,8 +209,8 @@ void Overlay::DrawCard(SDL_Renderer* renderer, const ScreenLayout& layout,
   SDL_FRect card = {layout.X((design_.canvas_width - design_.card_width) / 2),
                     layout.Y(design_.card_top), layout.Size(design_.card_width),
                     padding * 2 + title_height + message_height};
-  FillRect(renderer, card, kCardColor);
-  FillRect(renderer, {card.x, card.y, accent, card.h}, kAccentColor);
+  FillRect(renderer, card, theme_.card_color);
+  FillRect(renderer, {card.x, card.y, accent, card.h}, theme_.accent_color);
 
   // Centre each line in the card, to the right of the accent stripe.
   const float inner_left = card.x + accent;
@@ -226,7 +235,7 @@ void Overlay::DrawBar(SDL_Renderer* renderer,
   FillRect(renderer,
            {layout.X(0), layout.Y(bar_top), layout.Size(design_.canvas_width),
             layout.Size(design_.status_bar_height)},
-           {0, 0, 0, 160});
+           theme_.status_bar_color);
   SDL_SetRenderDrawBlendMode(renderer, old_mode);
 
   TTF_DrawRendererText(status_, layout.X(design_.status_left),
