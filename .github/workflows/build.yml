@@ -42,7 +42,10 @@ jobs:
       - name: Update PATH
         run: echo "PATH=$VCPKG_ROOT:$PATH" >> $GITHUB_ENV
       - name: Install dependencies
-        run: 'sudo apt install -y gcovr nlohmann-json3-dev libopenxr-dev libx11-dev xvfb x11-utils imagemagick'
+        # SDL3 from vcpkg builds its X11 driver only if the Xorg headers are
+        # here (its port lists them); without them the app has no window
+        # outside the dummy driver.
+        run: 'sudo apt install -y gcovr nlohmann-json3-dev libopenxr-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxtst-dev xvfb x11-utils imagemagick'
       - name: Set up vcpkg binary cache
         run: |
           mkdir -p .vcpkg-cache
@@ -51,8 +54,11 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ github.job }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
-          restore-keys: vcpkg-${{ github.job }}-
+          # x11: vcpkg's package hashes don't include system headers, so
+          # an SDL3 cached from before the Xorg headers were installed
+          # (built without X11) would be reused.
+          key: vcpkg-x11-${{ github.job }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+          restore-keys: vcpkg-x11-${{ github.job }}-
       - name: Configure
         run: cmake --preset=ci-linux
       - name: Build
