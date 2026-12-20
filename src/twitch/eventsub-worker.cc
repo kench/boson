@@ -131,7 +131,7 @@ void EventSubWorker::Run() {
         }
         break;
       case EventSubMessage::Type::kNotification:
-        Report(EventSubEvent::Type::kNotification, message.text);
+        Report(EventSubEvent::Type::kNotification, message.text, message.alert);
         break;
       case EventSubMessage::Type::kReconnect:
         if (!from_next) {
@@ -215,9 +215,10 @@ void EventSubWorker::Push(Inbound inbound) {
   wake_.notify_all();
 }
 
-void EventSubWorker::Report(EventSubEvent::Type type, std::string text) {
+void EventSubWorker::Report(EventSubEvent::Type type, std::string text,
+                            std::optional<Alert> alert) {
   std::lock_guard<std::mutex> lock(mutex_);
-  events_.push_back({type, std::move(text)});
+  events_.push_back({type, std::move(text), std::move(alert)});
 }
 
 }  // namespace boson::twitch

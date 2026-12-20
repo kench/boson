@@ -1,0 +1,224 @@
+#include "overlay.h"
+
+#include <filesystem>
+
+#include "resources.h"
+
+namespace {
+
+constexpr char kSemiboldFile[] = "fonts/source-sans/SourceSans3-Semibold.ttf";
+constexpr char kRegularFile[] = "fonts/source-sans/SourceSans3-Regular.ttf";
+
+// Layout on the 1280x720 canvas.
+constexpr SDL_FRect kStatusBar = {0, 636, 1280, 84};
+constexpr float kStatusLeft = 24;
+constexpr float kStatusTop = 644;
+constexpr float kDetailTop = 684;
+constexpr float kCardWidth = 960;
+constexpr float kCardTop = 48;
+constexpr float kCardPadding = 32;
+constexpr float kCardAccentWidth = 10;
+constexpr float kTitleMessageGap = 8;
+
+constexpr SDL_Color kCardColor = {24, 24, 32, SDL_ALPHA_OPAQUE};
+constexpr SDL_Color kAccentColor = {145, 70, 255, SDL_ALPHA_OPAQUE};
+
+TTF_Font* OpenFont(const char* relative, float size) {
+  const char* base_path = SDL_GetBasePath();
+  if (base_path == nullptr) {
+    SDL_Log("Couldn't find the app's folder: %s", SDL_GetError());
+    return nullptr;
+  }
+  const std::optional<std::filesystem::path> path =
+      FindResource(base_path, relative);
+  if (!path) {
+    SDL_Log("Couldn't find %s next to the app", relative);
+    return nullptr;
+  }
+  TTF_Font* font = TTF_OpenFont(path->string().c_str(), size);
+  if (font == nullptr) {
+    SDL_Log("Couldn't open %s: %s", path->string().c_str(), SDL_GetError());
+  }
+  return font;
+}
+
+void FillRect(SDL_Renderer* renderer, const SDL_FRect& rect, SDL_Color color) {
+  SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
+  SDL_RenderFillRect(renderer, &rect);
+}
+
+SDL_FRect ToPixels(const ScreenLayout& layout, const SDL_FRect& canvas) {
+  return {layout.X(canvas.x), layout.Y(canvas.y), layout.Size(canvas.w),
+          layout.Size(canvas.h)};
+}
+
+int TextWidth(TTF_Text* text) {
+  int width = 0;
+  TTF_GetTextSize(text, &width, nullptr);
+  return width;
+}
+
+int TextHeight(TTF_Text* text) {
+  int height = 0;
+  TTF_GetTextSize(text, nullptr, &height);
+  return height;
+}
+
+}  // namespace
+
+std::unique_ptr<Overlay> Overlay::Create(SDL_Renderer* renderer) {
+  std::unique_ptr<Overlay> overlay(new Overlay());
+  if (!overlay->Load()) {
+    return nullptr;
+  }
+  overlay->engine_ = TTF_CreateRendererTextEngine(renderer);
+  if (overlay->engine_ == nullptr) {
+    SDL_Log("Couldn't create the text engine: %s", SDL_GetError());
+    return nullptr;
+  }
+  overlay->status_ =
+      TTF_CreateText(overlay->engine_, overlay->status_font_.font, "", 0);
+  overlay->detail_ =
+      TTF_CreateText(overlay->engine_, overlay->detail_font_.font, "", 0);
+  overlay->title_ =
+      TTF_CreateText(overlay->engine_, overlay->title_font_.font, "", 0);
+  overlay->message_ =
+      TTF_CreateText(overlay->engine_, overlay->message_font_.font, "", 0);
+  if (overlay->status_ == nullptr || overlay->detail_ == nullptr ||
+      overlay->title_ == nullptr || overlay->message_ == nullptr) {
+    SDL_Log("Couldn't create text: %s", SDL_GetError());
+    return nullptr;
+  }
+  TTF_SetTextColor(overlay->status_, 255, 255, 255, SDL_ALPHA_OPAQUE);
+  TTF_SetTextColor(overlay->detail_, 210, 210, 210, SDL_ALPHA_OPAQUE);
+  TTF_SetTextColor(overlay->title_, 255, 255, 255, SDL_ALPHA_OPAQUE);
+  TTF_SetTextColor(overlay->message_, 220, 220, 230, SDL_ALPHA_OPAQUE);
+  return overlay;
+}
+
+bool Overlay::Load() {
+  if (!TTF_Init()) {
+    SDL_Log("Couldn't initialize SDL_ttf: %s", SDL_GetError());
+    return false;
+  }
+  ttf_initialized_ = true;
+  status_font_ = {OpenFont(kSemiboldFile, 30), 30};
+  detail_font_ = {OpenFont(kRegularFile, 22), 22};
+  title_font_ = {OpenFont(kSemiboldFile, 56), 56};
+  message_font_ = {OpenFont(kRegularFile, 34), 34};
+  if (status_font_.font == nullptr || detail_font_.font == nullptr ||
+      title_font_.font == nullptr || message_font_.font == nullptr) {
+    return false;
+  }
+  // Wrapped alert lines are centred in their block.
+  TTF_SetFontWrapAlignment(title_font_.font, TTF_HORIZONTAL_ALIGN_CENTER);
+  TTF_SetFontWrapAlignment(message_font_.font, TTF_HORIZONTAL_ALIGN_CENTER);
+  return true;
+}
+
+Overlay::~Overlay() {
+  // Texts first, then the engine and fonts they use.
+  TTF_DestroyText(message_);
+  TTF_DestroyText(title_);
+  TTF_DestroyText(detail_);
+  TTF_DestroyText(status_);
+  if (engine_ != nullptr) {
+    TTF_DestroyRendererTextEngine(engine_);
+  }
+  for (Font* font :
+       {&message_font_, &title_font_, &detail_font_, &status_font_}) {
+    TTF_CloseFont(font->font);
+  }
+  if (ttf_initialized_) {
+    TTF_Quit();
+  }
+}
+
+void Overlay::SetStatus(const std::string& text) {
+  TTF_SetTextString(status_, text.c_str(), text.size());
+}
+
+void Overlay::SetDetail(const std::string& text) {
+  TTF_SetTextString(detail_, text.c_str(), text.size());
+}
+
+void Overlay::Draw(SDL_Renderer* renderer, const Alert* alert) {
+  int width = 0;
+  int height = 0;
+  if (!SDL_GetCurrentRenderOutputSize(renderer, &width, &height)) {
+    return;
+  }
+  const ScreenLayout layout = ScreenLayout::Fit(width, height);
+  if (layout.scale != scale_) {
+    Rescale(layout);
+  }
+  if (alert != nullptr) {
+    if (shown_alert_ != *alert) {
+      ShowAlert(*alert);
+    }
+    DrawAlert(renderer, layout);
+  }
+  if (status_visible_) {
+    DrawStatusBar(renderer, layout);
+  }
+}
+
+void Overlay::Rescale(const ScreenLayout& layout) {
+  scale_ = layout.scale;
+  for (const Font* font :
+       {&status_font_, &detail_font_, &title_font_, &message_font_}) {
+    TTF_SetFontSize(font->font, font->base_size * scale_);
+  }
+  const int wrap = static_cast<int>(
+      layout.Size(kCardWidth - 2 * kCardPadding - kCardAccentWidth));
+  TTF_SetTextWrapWidth(title_, wrap);
+  TTF_SetTextWrapWidth(message_, wrap);
+}
+
+void Overlay::ShowAlert(const Alert& alert) {
+  shown_alert_ = alert;
+  TTF_SetTextString(title_, alert.title.c_str(), alert.title.size());
+  TTF_SetTextString(message_, alert.message.c_str(), alert.message.size());
+}
+
+void Overlay::DrawAlert(SDL_Renderer* renderer,
+                        const ScreenLayout& layout) const {
+  const bool has_message = !shown_alert_->message.empty();
+  const float padding = layout.Size(kCardPadding);
+  const float title_height = static_cast<float>(TextHeight(title_));
+  const float message_height =
+      has_message ? layout.Size(kTitleMessageGap) +
+                        static_cast<float>(TextHeight(message_))
+                  : 0;
+  SDL_FRect card = {layout.X((ScreenLayout::kCanvasWidth - kCardWidth) / 2),
+                    layout.Y(kCardTop), layout.Size(kCardWidth),
+                    padding * 2 + title_height + message_height};
+  FillRect(renderer, card, kCardColor);
+  FillRect(renderer, {card.x, card.y, layout.Size(kCardAccentWidth), card.h},
+           kAccentColor);
+
+  // Centre each line in the card, to the right of the accent stripe.
+  const float inner_left = card.x + layout.Size(kCardAccentWidth);
+  const float inner_width = card.w - layout.Size(kCardAccentWidth);
+  const auto centred = [&](TTF_Text* text) {
+    return inner_left + (inner_width - static_cast<float>(TextWidth(text))) / 2;
+  };
+  TTF_DrawRendererText(title_, centred(title_), card.y + padding);
+  if (has_message) {
+    TTF_DrawRendererText(
+        message_, centred(message_),
+        card.y + padding + title_height + layout.Size(kTitleMessageGap));
+  }
+}
+
+void Overlay::DrawStatusBar(SDL_Renderer* renderer,
+                            const ScreenLayout& layout) const {
+  SDL_BlendMode old_mode = SDL_BLENDMODE_NONE;
+  SDL_GetRenderDrawBlendMode(renderer, &old_mode);
+  SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+  FillRect(renderer, ToPixels(layout, kStatusBar), {0, 0, 0, 160});
+  SDL_SetRenderDrawBlendMode(renderer, old_mode);
+
+  TTF_DrawRendererText(status_, layout.X(kStatusLeft), layout.Y(kStatusTop));
+  TTF_DrawRendererText(detail_, layout.X(kStatusLeft), layout.Y(kDetailTop));
+}

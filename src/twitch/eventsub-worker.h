@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "alert.h"
 #include "twitch/auth-worker.h"
 
 namespace ix {
@@ -31,6 +32,8 @@ struct EventSubEvent {
   };
   Type type = Type::kProblem;
   std::string text;
+  // For kNotification, the alert to show, if any.
+  std::optional<Alert> alert;
 };
 
 // Keeps an EventSub WebSocket connection to Twitch open on a background
@@ -67,7 +70,8 @@ class EventSubWorker {
   bool Wait(std::chrono::seconds duration);
   bool stopping();
   void Push(Inbound inbound);
-  void Report(EventSubEvent::Type type, std::string text);
+  void Report(EventSubEvent::Type type, std::string text,
+              std::optional<Alert> alert = std::nullopt);
 
   std::string client_id_;
   CredentialsFunction credentials_;

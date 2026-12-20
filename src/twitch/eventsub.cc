@@ -214,6 +214,48 @@ std::string DescribeNotification(std::string_view subscription_type,
          std::string(subscription_type) + " event";
 }
 
+std::optional<Alert> AlertForNotification(std::string_view subscription_type,
+                                          std::string_view event_json) {
+  const json event = json::parse(event_json, nullptr, false);
+  if (subscription_type == "channel.follow") {
+    return Alert{UserName(event, "user", "Someone") + " followed!", ""};
+  }
+  if (subscription_type == "channel.subscribe") {
+    if (GetBool(event, "is_gift")) {
+      return std::nullopt;
+    }
+    return Alert{UserName(event, "user", "Someone") + " subscribed!",
+                 TierName(GetString(event, "tier"))};
+  }
+  if (subscription_type == "channel.subscription.gift") {
+    const int total = GetInt(event, "total");
+    return Alert{UserName(event, "user", "Anonymous") + " gifted " +
+                     std::to_string(total) + (total == 1 ? " sub!" : " subs!"),
+                 TierName(GetString(event, "tier"))};
+  }
+  if (subscription_type == "channel.subscription.message") {
+    const int months = GetInt(event, "cumulative_months");
+    return Alert{UserName(event, "user", "Someone") + " resubscribed for " +
+                     std::to_string(months) +
+                     (months == 1 ? " month!" : " months!"),
+                 GetString(GetObject(event, "message"), "text")};
+  }
+  if (subscription_type == "channel.cheer") {
+    const int bits = GetInt(event, "bits");
+    return Alert{UserName(event, "user", "Anonymous") + " cheered " +
+                     std::to_string(bits) + (bits == 1 ? " bit!" : " bits!"),
+                 GetString(event, "message")};
+  }
+  if (subscription_type == "channel.raid") {
+    const int viewers = GetInt(event, "viewers");
+    return Alert{
+        UserName(event, "from_broadcaster_user", "Someone") + " is raiding!",
+        "with " + std::to_string(viewers) +
+            (viewers == 1 ? " viewer" : " viewers")};
+  }
+  return std::nullopt;
+}
+
 void EventSubSession::Start(Clock::time_point now) {
   keepalive_timeout_ = std::chrono::seconds(0);
   deadline_ = now + kWelcomeTimeout;
@@ -255,9 +297,10 @@ EventSubMessage EventSubSession::OnMessage(std::string_view text,
   } else if (message_type == "notification") {
     result.subscription_type = GetString(metadata, "subscription_type");
     const auto event = payload.find("event");
-    result.text = DescribeNotification(
-        result.subscription_type,
-        event != payload.end() ? event->dump() : std::string("{}"));
+    const std::string event_json =
+        event != payload.end() ? event->dump() : std::string("{}");
+    result.text = DescribeNotification(result.subscription_type, event_json);
+    result.alert = AlertForNotification(result.subscription_type, event_json);
     result.type = EventSubMessage::Type::kNotification;
   } else if (message_type == "session_reconnect") {
     result.reconnect_url = GetString(session, "reconnect_url");

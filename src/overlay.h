@@ -1,0 +1,68 @@
+#ifndef BOSON_SRC_OVERLAY_H_
+#define BOSON_SRC_OVERLAY_H_
+
+#include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_ttf.h>
+
+#include <memory>
+#include <optional>
+#include <string>
+
+#include "alert.h"
+#include "screen-layout.h"
+
+// Draws the overlay: the current alert as a card near the top, and a status
+// bar along the bottom with two lines (the app's status, e.g. the Twitch
+// sign-in code, and a detail, e.g. the latest event). Text is drawn at the
+// window's real pixel size, so it stays sharp at any size or density.
+class Overlay {
+ public:
+  // Returns null, after logging why, if SDL_ttf or the bundled fonts can't
+  // be loaded. The app then runs without on-screen text.
+  static std::unique_ptr<Overlay> Create(SDL_Renderer* renderer);
+  ~Overlay();
+
+  Overlay(const Overlay&) = delete;
+  Overlay& operator=(const Overlay&) = delete;
+
+  void SetStatus(const std::string& text);
+  void SetDetail(const std::string& text);
+  // The status bar shows by default; hide it to keep it out of a capture.
+  void set_status_visible(bool visible) { status_visible_ = visible; }
+  bool status_visible() const { return status_visible_; }
+
+  // Draws `alert` (null for none) and the status bar for the renderer's
+  // current output size.
+  void Draw(SDL_Renderer* renderer, const Alert* alert);
+
+ private:
+  // A font at `base_size` points on the 1280x720 canvas.
+  struct Font {
+    TTF_Font* font = nullptr;
+    float base_size = 0;
+  };
+
+  Overlay() = default;
+  bool Load();
+  void Rescale(const ScreenLayout& layout);
+  void ShowAlert(const Alert& alert);
+  void DrawAlert(SDL_Renderer* renderer, const ScreenLayout& layout) const;
+  void DrawStatusBar(SDL_Renderer* renderer, const ScreenLayout& layout) const;
+
+  bool ttf_initialized_ = false;
+  TTF_TextEngine* engine_ = nullptr;
+  Font status_font_;
+  Font detail_font_;
+  Font title_font_;
+  Font message_font_;
+  TTF_Text* status_ = nullptr;
+  TTF_Text* detail_ = nullptr;
+  TTF_Text* title_ = nullptr;
+  TTF_Text* message_ = nullptr;
+
+  float scale_ = 0;  // The layout scale the fonts are sized for.
+  std::optional<Alert> shown_alert_;
+  bool status_visible_ = true;
+};
+
+#endif  // BOSON_SRC_OVERLAY_H_

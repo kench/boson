@@ -346,6 +346,58 @@ void TestDescriptions() {
          "Your channel went live");
 }
 
+void TestAlerts() {
+  using boson::twitch::AlertForNotification;
+  const auto alert = [](const char* type, const char* json) {
+    return AlertForNotification(type, json);
+  };
+  assert(!alert("stream.online", R"({"broadcaster_user_name": "Kenley"})"));
+  assert(!alert("channel.update", R"({"title": "x"})"));
+  assert(!alert("channel.ban", "{}"));
+  assert((alert("channel.follow", R"({"user_name": "Cool_User"})") ==
+          Alert{"Cool_User followed!", ""}));
+  assert((alert("channel.subscribe",
+                R"({"user_name": "Cool_User", "tier": "3000",
+                    "is_gift": false})") ==
+          Alert{"Cool_User subscribed!", "Tier 3"}));
+  // Gifted subs are shown once, by the gift event.
+  assert(!alert("channel.subscribe",
+                R"({"user_name": "Cool_User", "is_gift": true})"));
+  assert((alert("channel.subscription.gift",
+                R"({"user_name": null, "is_anonymous": true, "total": 5,
+                    "tier": "1000"})") ==
+          Alert{"Anonymous gifted 5 subs!", "Tier 1"}));
+  assert((alert("channel.subscription.message",
+                R"({"user_name": "Cool_User", "cumulative_months": 15,
+                    "message": {"text": "Love the stream!"}})") ==
+          Alert{"Cool_User resubscribed for 15 months!", "Love the stream!"}));
+  assert((alert("channel.cheer",
+                R"({"user_name": "Cool_User", "bits": 1,
+                    "message": "pogchamp"})") ==
+          Alert{"Cool_User cheered 1 bit!", "pogchamp"}));
+  assert((alert("channel.raid",
+                R"({"from_broadcaster_user_name": "TestRaider",
+                    "viewers": 9001})") ==
+          Alert{"TestRaider is raiding!", "with 9001 viewers"}));
+
+  // OnMessage attaches the alert to the notification.
+  EventSubSession session;
+  const auto now = EventSubSession::Clock::time_point{};
+  session.Start(now);
+  const EventSubMessage online = session.OnMessage(kStreamOnline, now);
+  assert(online.type == Type::kNotification && !online.alert);
+  const EventSubMessage update = session.OnMessage(kChannelUpdate, now);
+  assert(update.type == Type::kNotification && !update.alert);
+  const EventSubMessage raid = session.OnMessage(
+      R"({"metadata": {"message_id": "n9", "message_type": "notification",
+                       "subscription_type": "channel.raid"},
+          "payload": {"event": {"from_broadcaster_user_name": "R",
+                                "viewers": 1}}})",
+      now);
+  assert(raid.type == Type::kNotification);
+  assert((raid.alert == Alert{"R is raiding!", "with 1 viewer"}));
+}
+
 }  // namespace
 
 int main() {
@@ -355,6 +407,7 @@ int main() {
   TestSubscriptionRequestBody();
   TestSubscribeToChannel();
   TestDescriptions();
+  TestAlerts();
   std::puts("twitch-eventsub: all tests passed");
   return 0;
 }
