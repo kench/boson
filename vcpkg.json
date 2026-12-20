@@ -15,9 +15,10 @@
   ],
   "features": {
     "vcpkg-sdl3": {
-      "description": "Build SDL3 with vcpkg. Off for macOS (SDL3.framework) and Steam Runtime (the runtime's own SDL3).",
+      "description": "Build SDL3 and SDL3_ttf with vcpkg. Off for macOS (official DMG frameworks) and Steam Runtime (the runtime's own SDL3 and SDL3_ttf).",
       "dependencies": [
-        "sdl3"
+        "sdl3",
+        "sdl3-ttf"
       ]
     }
   },

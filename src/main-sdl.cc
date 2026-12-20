@@ -16,8 +16,10 @@
 #include <SDL3/SDL_main.h>
 
 #include "options.h"
+#include "status-bar.h"
 #include "twitch/auth-worker.h"
 #include "twitch/eventsub-worker.h"
+#include "twitch/status.h"
 
 namespace {
 
@@ -50,6 +52,8 @@ struct AppState {
   // Quit after this many frames when non-zero (see kQuitAfterFramesEnv).
   std::uint64_t frame_limit = 0;
   std::uint64_t frame_count = 0;
+  // Null if fonts couldn't be loaded; the app then only logs.
+  std::unique_ptr<StatusBar> status_bar;
   // Null when Twitch sign-in is off.
   std::unique_ptr<boson::twitch::AuthWorker> twitch_auth;
   // Uses twitch_auth, so it is declared after it and destroyed first.
@@ -71,17 +75,28 @@ SDL_PropertiesID GetGpuDeviceProperties(AppState& state) {
   return properties;
 }
 
+// Logs `text` and shows it on screen as the status line.
+void ShowStatus(AppState& state, const std::string& text) {
+  SDL_Log("%s", text.c_str());
+  if (state.status_bar != nullptr) {
+    state.status_bar->SetStatus(text);
+  }
+}
+
 void StartTwitchSignIn(AppState& state) {
   if (kTwitchClientId[0] == '\0') {
-    SDL_Log("Twitch sign-in is off: build with -DBOSON_TWITCH_CLIENT_ID=...");
+    ShowStatus(state,
+               "Twitch sign-in is off: build with -DBOSON_TWITCH_CLIENT_ID");
     return;
   }
   char* pref_path = SDL_GetPrefPath(kPrefOrganization, kPrefApplication);
   if (pref_path == nullptr) {
-    SDL_Log("Twitch sign-in is off: no folder for settings: %s",
-            SDL_GetError());
+    ShowStatus(state, std::string("Twitch sign-in is off: no folder for "
+                                  "settings: ") +
+                          SDL_GetError());
     return;
   }
+  ShowStatus(state, "Signing in to Twitch...");
   const std::filesystem::path token_path =
       std::filesystem::path(pref_path) / kTwitchTokenFile;
   SDL_free(pref_path);
@@ -94,6 +109,21 @@ void StartTwitchSignIn(AppState& state) {
       [auth = state.twitch_auth.get()] { return auth->credentials(); });
 }
 
+// Saves what has been drawn this frame as a BMP if kScreenshotEnv is set.
+void SaveScreenshot(const AppState& state) {
+  const char* path = std::getenv(kScreenshotEnv);
+  if (path == nullptr || path[0] == '\0') {
+    return;
+  }
+  SDL_Surface* surface = SDL_RenderReadPixels(state.renderer, nullptr);
+  if (surface == nullptr || !SDL_SaveBMP(surface, path)) {
+    SDL_Log("Couldn't save the screenshot: %s", SDL_GetError());
+  } else {
+    SDL_Log("Saved the screenshot to %s", path);
+  }
+  SDL_DestroySurface(surface);
+}
+
 void HandleTwitchEvents(AppState& state) {
   if (state.twitch_auth == nullptr) {
     return;
@@ -101,25 +131,17 @@ void HandleTwitchEvents(AppState& state) {
   for (const boson::twitch::EventSubEvent& event :
        state.twitch_events->TakeEvents()) {
     SDL_Log("Twitch EventSub: %s", event.text.c_str());
+    if (state.status_bar != nullptr) {
+      state.status_bar->SetDetail(event.text);
+    }
   }
   using Type = boson::twitch::AuthEvent::Type;
   for (const boson::twitch::AuthEvent& event :
        state.twitch_auth->TakeEvents()) {
-    switch (event.type) {
-      case Type::kSignInRequired:
-        SDL_Log("Sign in to Twitch: open %s and check the code is %s",
-                event.verification_uri.c_str(), event.user_code.c_str());
-        if (!SDL_OpenURL(event.verification_uri.c_str())) {
-          SDL_Log("Couldn't open the browser: %s", SDL_GetError());
-        }
-        break;
-      case Type::kSignedIn:
-        SDL_Log("Signed in to Twitch as %s (user ID %s)", event.login.c_str(),
-                event.user_id.c_str());
-        break;
-      case Type::kFailed:
-        SDL_Log("Twitch: %s", event.message.c_str());
-        break;
+    ShowStatus(state, boson::twitch::DescribeAuthEvent(event));
+    if (event.type == Type::kSignInRequired &&
+        !SDL_OpenURL(event.verification_uri.c_str())) {
+      SDL_Log("Couldn't open the browser: %s", SDL_GetError());
     }
   }
 }
@@ -172,6 +194,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
   }
   SDL_SetRenderLogicalPresentation(state->renderer, 1280, 720,
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
+  state->status_bar = StatusBar::Create(state->renderer);
 
   StartTwitchSignIn(*state);
   return SDL_APP_CONTINUE;
@@ -205,11 +228,20 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
   SDL_SetRenderDrawColorFloat(state.renderer, red, green, blue,
                               SDL_ALPHA_OPAQUE_FLOAT);
 
-  // Clear the window to the draw color and put it on the screen.
+  // Clear the window to the draw color, draw the status bar on top and put
+  // it on the screen.
   SDL_RenderClear(state.renderer);
+  if (state.status_bar != nullptr) {
+    state.status_bar->Draw(state.renderer);
+  }
+  const bool last_frame =
+      state.frame_limit != 0 && ++state.frame_count >= state.frame_limit;
+  if (last_frame) {
+    SaveScreenshot(state);
+  }
   SDL_RenderPresent(state.renderer);
 
-  if (state.frame_limit != 0 && ++state.frame_count >= state.frame_limit) {
+  if (last_frame) {
     return SDL_APP_SUCCESS;
   }
   return SDL_APP_CONTINUE;

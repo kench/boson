@@ -29,6 +29,7 @@ if(WIN32)
   target_link_libraries(ixwebsocket::ixwebsocket INTERFACE bcrypt)
 endif()
 find_package(SDL3 3.4.4 REQUIRED)
+find_package(SDL3_ttf 3.2.2 REQUIRED)
 find_package(OpenXR CONFIG REQUIRED)
 
 if(WIN32)
@@ -58,12 +59,14 @@ set(BOSON_TWITCH_CLIENT_ID "" CACHE STRING
 # without a window.
 add_library(boson_core STATIC
   src/options.cc
+  src/resources.cc
   src/twitch/auth.cc
   src/twitch/auth-worker.cc
   src/twitch/authenticator.cc
   src/twitch/eventsub.cc
   src/twitch/eventsub-worker.cc
   src/twitch/ix-http-client.cc
+  src/twitch/status.cc
   src/twitch/token-store.cc
 )
 target_include_directories(boson_core PUBLIC src)
@@ -74,7 +77,14 @@ target_link_libraries(boson_core PUBLIC
 )
 boson_enable_coverage(boson_core)
 
-set(BOSON_SOURCES src/main.cc src/main-sdl.cc)
+set(BOSON_SOURCES src/main.cc src/main-sdl.cc src/status-bar.cc)
+
+# Fonts the app loads at run time (see src/resources.h for where it looks).
+set(BOSON_FONT_FILES
+  resources/shared/fonts/source-sans/SourceSans3-Regular.ttf
+  resources/shared/fonts/source-sans/SourceSans3-Semibold.ttf
+  resources/shared/fonts/source-sans/LICENSE.md
+)
 
 if (APPLE)
   set(APP_SOURCES ${BOSON_SOURCES})
@@ -82,6 +92,10 @@ if (APPLE)
   add_executable(Boson MACOSX_BUNDLE
     ${APP_SOURCES}
     ${APP_RESOURCES}
+    ${BOSON_FONT_FILES}
+  )
+  set_source_files_properties(${BOSON_FONT_FILES} PROPERTIES
+    MACOSX_PACKAGE_LOCATION Resources/fonts/source-sans
   )
   set_target_properties(Boson PROPERTIES
     MACOSX_BUNDLE_TRUE ON
@@ -119,6 +133,22 @@ if (APPLE)
   target_link_libraries(Boson PRIVATE ${SDL3_FRAMEWORK})
   target_include_directories(Boson PRIVATE ${SDL3_FRAMEWORK}/Headers)
 
+  # SDL3_ttf comes from its official DMG, like SDL3.
+  find_library(SDL3_TTF_FRAMEWORK
+    NAMES SDL3_ttf
+    PATHS "~/Library/Frameworks"
+  )
+  if(NOT SDL3_TTF_FRAMEWORK)
+    message(FATAL_ERROR "SDL3_ttf.framework could not be found!")
+  endif()
+  message(STATUS "Using SDL3_TTF_FRAMEWORK at: ${SDL3_TTF_FRAMEWORK}")
+  set_source_files_properties("${SDL3_TTF_FRAMEWORK}" PROPERTIES
+    MACOSX_PACKAGE_LOCATION Frameworks
+  )
+  target_sources(Boson PRIVATE "${SDL3_TTF_FRAMEWORK}")
+  target_link_libraries(Boson PRIVATE ${SDL3_TTF_FRAMEWORK})
+  target_include_directories(Boson PRIVATE ${SDL3_TTF_FRAMEWORK}/Headers)
+
   set_target_properties(Boson PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "@executable_path/../Frameworks"
@@ -127,7 +157,15 @@ if (APPLE)
 else()
   add_executable(boson ${BOSON_SOURCES})
   target_link_libraries(boson PRIVATE boson_core)
-  target_link_libraries(boson PRIVATE SDL3::SDL3)
+  target_link_libraries(boson PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf)
+  # Fonts go next to the executable in the build tree, and to share/boson
+  # when installed.
+  add_custom_command(TARGET boson POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+      "${CMAKE_CURRENT_SOURCE_DIR}/resources/shared/fonts"
+      "$<TARGET_FILE_DIR:boson>/fonts"
+  )
+  install(DIRECTORY resources/shared/fonts DESTINATION share/boson)
   if(WIN32)
   target_link_libraries(boson PRIVATE Spout2::Spout)
   target_link_libraries(boson PRIVATE Spout2::SpoutDX)
@@ -160,6 +198,11 @@ if(BUILD_TESTING)
   target_link_libraries(boson_options_test PRIVATE boson_core)
   boson_enable_coverage(boson_options_test)
   add_test(NAME boson_options COMMAND boson_options_test)
+
+  add_executable(boson_resources_test test/resources.cc)
+  target_link_libraries(boson_resources_test PRIVATE boson_core)
+  boson_enable_coverage(boson_resources_test)
+  add_test(NAME boson_resources COMMAND boson_resources_test)
 
   add_executable(boson_twitch_auth_test test/twitch-auth.cc)
   target_link_libraries(boson_twitch_auth_test PRIVATE boson_core)
