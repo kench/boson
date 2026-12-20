@@ -42,7 +42,7 @@ jobs:
       - name: Update PATH
         run: echo "PATH=$VCPKG_ROOT:$PATH" >> $GITHUB_ENV
       - name: Install dependencies
-        run: 'sudo apt install -y gcovr nlohmann-json3-dev libopenxr-dev libx11-dev'
+        run: 'sudo apt install -y gcovr nlohmann-json3-dev libopenxr-dev libx11-dev xvfb x11-utils imagemagick'
       - name: Set up vcpkg binary cache
         run: |
           mkdir -p .vcpkg-cache
@@ -71,11 +71,16 @@ jobs:
             | xargs -P "$(nproc)" -n 1 clang-tidy -p build --quiet
       - name: Execute
         run: BOSON_QUIT_AFTER_FRAMES=300 BOSON_NO_TWITCH=1 BOSON_TEST_ALERT=1 BOSON_SCREENSHOT=screenshot-linux.bmp BOSON_VERTICAL=1 BOSON_VERTICAL_SCREENSHOT=screenshot-linux-vertical.bmp timeout 60s build/boson
+      - name: Capture the vertical window over X11
+        # As OBS's Window Capture does, from outside the app, on a real X
+        # server (Xvfb) rather than the dummy driver. Wayland isn't covered.
+        run: timeout 60s tools/check-x11-window-capture.sh build/boson screenshot-linux-vertical-window.png
       - name: Upload screenshot
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: screenshot-linux
-          path: screenshot-linux*.bmp
+          path: screenshot-linux*
       - name: Run tests
         run: |
           cp CTestCustom.cmake build
