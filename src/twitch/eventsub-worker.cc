@@ -120,10 +120,13 @@ void EventSubWorker::Run() {
           for (const std::string& problem : problems) {
             Report(EventSubEvent::Type::kProblem, problem);
           }
-          if (problems.size() < std::size(kChannelSubscriptions)) {
-            Report(
-                EventSubEvent::Type::kConnected,
-                "Listening for events on " + credentials->login + "'s channel");
+          const std::size_t total = std::size(kChannelSubscriptions);
+          if (problems.size() < total) {
+            Report(EventSubEvent::Type::kConnected,
+                   "Listening for events on " + credentials->login +
+                       "'s channel (" +
+                       std::to_string(total - problems.size()) + " of " +
+                       std::to_string(total) + " event types)");
           }
         }
         break;
