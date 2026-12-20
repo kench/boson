@@ -155,7 +155,7 @@ void Overlay::DrawAlert(SDL_Renderer* renderer, const Alert* alert) {
   if (shown_alert_ != *alert) {
     ShowAlert(*alert);
   }
-  DrawCard(renderer, *layout);
+  DrawCard(renderer, *layout, *alert);
 }
 
 void Overlay::DrawStatusBar(SDL_Renderer* renderer) {
@@ -196,11 +196,11 @@ void Overlay::ShowAlert(const Alert& alert) {
   TTF_SetTextString(message_, alert.message.c_str(), alert.message.size());
 }
 
-void Overlay::DrawCard(SDL_Renderer* renderer,
-                       const ScreenLayout& layout) const {
-  const bool has_message = !shown_alert_->message.empty();
+void Overlay::DrawCard(SDL_Renderer* renderer, const ScreenLayout& layout,
+                       const Alert& alert) const {
+  const bool has_message = !alert.message.empty();
   const float padding = layout.Size(kCardPadding);
-  const float title_height = static_cast<float>(TextHeight(title_));
+  const auto title_height = static_cast<float>(TextHeight(title_));
   const float message_height =
       has_message ? layout.Size(kTitleMessageGap) +
                         static_cast<float>(TextHeight(message_))

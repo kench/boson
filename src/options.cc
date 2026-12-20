@@ -12,7 +12,7 @@ std::uint64_t ParseFrameLimit(const char* value) {
     if (*c < '0' || *c > '9') {
       return 0;
     }
-    const std::uint64_t digit = static_cast<std::uint64_t>(*c - '0');
+    const auto digit = static_cast<std::uint64_t>(*c - '0');
     if (result > (kMax - digit) / 10) {
       return 0;  // Overflow.
     }

@@ -159,7 +159,15 @@ void TestFormUrlEncode() {
 }
 
 void TestParsing() {
-  using namespace boson::twitch;
+  using boson::twitch::ClassifyDevicePollError;
+  using boson::twitch::DeviceCode;
+  using boson::twitch::DevicePollResult;
+  using boson::twitch::ParseDeviceCodeResponse;
+  using boson::twitch::ParseErrorMessage;
+  using boson::twitch::ParseTokenResponse;
+  using boson::twitch::ParseValidateResponse;
+  using boson::twitch::TokenInfo;
+  using boson::twitch::Tokens;
   const std::optional<DeviceCode> code =
       ParseDeviceCodeResponse(kDeviceCodeBody);
   assert(code && code->user_code == "ABCDEFGH" &&

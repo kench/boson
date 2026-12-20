@@ -54,7 +54,7 @@ void EventSubWorker::Run() {
   int last_id = 0;
   std::chrono::seconds backoff = kFirstBackoff;
 
-  const auto fail = [&](std::string why) {
+  const auto fail = [&](const std::string& why) {
     Report(EventSubEvent::Type::kProblem,
            why + "; reconnecting in " + std::to_string(backoff.count()) + "s");
     next.reset();

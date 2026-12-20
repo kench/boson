@@ -1,0 +1,69 @@
+# clang-tidy checks for Boson, matching CONTRIBUTING.md (Google C++ style).
+# CI runs it on Linux; see CONTRIBUTING.md for running it locally.
+# Left out: checks for exceptions (Boson doesn't use them; these only flag
+# that allocation could throw), and modernizations the style guide doesn't
+# ask for (designated initializers, scoped_lock for one mutex, returning
+# string_view, trailing return types, nodiscard everywhere, std::array for
+# every array, a one-byte base type for every enum).
+Checks: >
+  -*,
+  bugprone-*,
+  google-*,
+  misc-definitions-in-headers,
+  misc-unused-using-decls,
+  modernize-*,
+  performance-*,
+  readability-identifier-naming,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-throwing-static-initialization,
+  -modernize-avoid-c-arrays,
+  -modernize-use-designated-initializers,
+  -modernize-use-nodiscard,
+  -modernize-use-scoped-lock,
+  -modernize-use-string-view,
+  -modernize-use-trailing-return-type,
+  -performance-enum-size
+WarningsAsErrors: '*'
+# Boson's own headers; dependencies' are system headers and never checked.
+HeaderFilterRegex: '(^|/)(src|test)/'
+CheckOptions:
+  # `byte >> 4` and `byte & 0x0F` are fine: the literal is positive.
+  bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
+  # Google naming: https://google.github.io/styleguide/cppguide.html#Naming
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.UnionCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  # nlohmann/json's own idiom: using json = nlohmann::json.
+  readability-identifier-naming.TypeAliasIgnoredRegexp: '^json$'
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+  readability-identifier-naming.FunctionCase: CamelCase
+  # SDL's main callbacks are named by SDL.
+  readability-identifier-naming.FunctionIgnoredRegexp: '^SDL_App[A-Z][a-z]+$'
+  readability-identifier-naming.MethodCase: CamelCase
+  # Accessors and mutators may be named like variables: status_visible(),
+  # set_status_visible().
+  readability-identifier-naming.MethodIgnoredRegexp: '^(set_)?[a-z][a-z0-9_]*$'
+  readability-identifier-naming.EnumConstantCase: CamelCase
+  readability-identifier-naming.EnumConstantPrefix: k
+  readability-identifier-naming.ConstexprVariableCase: CamelCase
+  readability-identifier-naming.ConstexprVariablePrefix: k
+  readability-identifier-naming.GlobalConstantCase: CamelCase
+  readability-identifier-naming.GlobalConstantPrefix: k
+  readability-identifier-naming.StaticConstantCase: CamelCase
+  readability-identifier-naming.StaticConstantPrefix: k
+  readability-identifier-naming.ClassConstantCase: CamelCase
+  readability-identifier-naming.ClassConstantPrefix: k
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.MemberCase: lower_case
+  readability-identifier-naming.PrivateMemberSuffix: _
+  readability-identifier-naming.ProtectedMemberSuffix: _
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  # Header guards end in _ (BOSON_SRC_OPTIONS_H_); tools/check-header-guards.py
+  # checks them.
+  readability-identifier-naming.MacroDefinitionIgnoredRegexp: '^BOSON_[A-Z0-9_]+_H_$'

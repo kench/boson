@@ -53,7 +53,9 @@ class Overlay {
   std::optional<ScreenLayout> Layout(SDL_Renderer* renderer);
   void Rescale(const ScreenLayout& layout);
   void ShowAlert(const Alert& alert);
-  void DrawCard(SDL_Renderer* renderer, const ScreenLayout& layout) const;
+  // Draws `alert`, which must be shown_alert_ (title_ and message_ hold it).
+  void DrawCard(SDL_Renderer* renderer, const ScreenLayout& layout,
+                const Alert& alert) const;
   void DrawBar(SDL_Renderer* renderer, const ScreenLayout& layout) const;
 
   bool ttf_initialized_ = false;

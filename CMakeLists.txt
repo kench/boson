@@ -36,6 +36,11 @@ if(WIN32)
 find_package(Spout2 CONFIG REQUIRED)
 endif()
 
+# Boson doesn't use C++20 modules (CONTRIBUTING.md), so CMake needn't scan
+# for them. Scanning also adds GCC-only flags to compile_commands.json that
+# clang-tidy rejects.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 include(CTest)
 
 option(BOSON_COVERAGE "Instrument Boson and its tests for coverage (GCC/Clang)" OFF)
